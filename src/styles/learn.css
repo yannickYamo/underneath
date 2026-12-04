@@ -1,0 +1,54 @@
+/* act 05: plant and descend */
+
+/* a planted pin drops onto the sheet */
+#learn .learn-pin.new { animation: learn-drop var(--dur-move, 320ms) var(--ease-out, cubic-bezier(.2,.8,.2,1)) both; }
+@keyframes learn-drop { from { transform: translateY(-10px); opacity: 0; } to { transform: none; opacity: 1; } }
+#learn .learn-seam { transition: stroke-width var(--dur-quick, 160ms); }
+
+#learn .learn-flag {
+  position: absolute; right: 12px; bottom: 10px; z-index: 1; pointer-events: none;
+  font: var(--step--1) var(--font-mono); color: var(--danger); padding: 1px 5px;
+  background: color-mix(in srgb, var(--scene-bg) 85%, transparent);
+}
+
+/* the safe-step strip under the η slider: where the bound falls and where η is */
+#learn .learn-bound { display: grid; gap: 6px; margin-top: -2px; }
+#learn .lb-track { position: relative; height: 10px; }
+#learn .lb-track::before { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 2px; background: var(--line); }
+#learn .lb-over { position: absolute; right: 0; top: 4px; height: 2px; background: repeating-linear-gradient(90deg, var(--danger) 0 4px, transparent 4px 7px); opacity: .55; }
+#learn .lb-mark { position: absolute; top: 0; width: 1px; height: 10px; background: var(--accent); transform: translateX(-.5px); }
+#learn .lb-eta { position: absolute; top: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--text); transform: translateX(-3px); transition: background var(--dur-quick, 160ms); }
+#learn .learn-bound.over .lb-eta { background: var(--danger); }
+#learn .lb-legend { display: flex; justify-content: space-between; font: var(--step--1) var(--font-mono); color: var(--text-quiet); }
+#learn .learn-bound.over .lb-legend span:last-child { color: var(--danger); }
+
+@media (prefers-reduced-motion: reduce) {
+  #learn .learn-pin.new { animation: none; }
+}
+
+/* one example through the network: hairline cells, the pulse forward in cobalt, the error back in ink */
+#learn .learn-pass { margin: 0; width: 100%; max-width: 330px; }
+#learn .learn-pass svg { display: block; width: 100%; height: auto; overflow: visible; }
+#learn .learn-pass text { font: 10px var(--font-mono); fill: var(--text); font-variant-numeric: tabular-nums; }
+#learn .learn-pass .lp-h { font: italic 12px KaTeX_Math, 'Times New Roman', serif; }
+#learn .learn-pass .lp-op { font-size: 8.5px; fill: var(--text-quiet); }
+#learn .learn-pass .lp-wire { fill: none; stroke: var(--line-strong); stroke-width: 1; }
+#learn .learn-pass .lp-wire.back { stroke-dasharray: 3 3; }
+#learn .lp-cell rect, #learn .lp-col .lp-frame { fill: var(--ground); stroke: var(--line-strong); stroke-width: 1; transition: stroke var(--dur-quick, 160ms) var(--ease-out, cubic-bezier(.2,.8,.2,1)); }
+#learn .lp-col .lp-frame { fill: none; }
+#learn .lp-col .lp-under { fill: var(--ground); }
+#learn .lp-cell.back rect, #learn .lp-col.back .lp-frame { stroke-dasharray: 3 2; }
+#learn .lp-cell.on rect, #learn .lp-col.on .lp-frame { stroke: var(--text); }
+#learn .lp-cell.answer text { fill: var(--accent-text); }
+#learn .lp-cell.answer.on rect { stroke: var(--accent); }
+#learn .lp-pulse { fill: var(--accent); }
+#learn .lp-pulse.back { fill: var(--ground); stroke: var(--text); stroke-width: 1.4; }
+#learn .learn-pass figcaption { margin-top: 4px; font: 12px/1.5 var(--font-mono); color: var(--text-quiet); }
+#learn .learn-mark { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+
+@media (prefers-reduced-motion: reduce) {
+  #learn .lp-cell rect, #learn .lp-col .lp-frame { transition: none; }
+}
+
+/* a handle on the second row of a two-row line: KaTeX's row boxes overlap it, so lift it to stay draggable */
+#learn .live [data-p] { position: relative; z-index: 1; }

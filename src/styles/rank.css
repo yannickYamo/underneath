@@ -1,0 +1,20 @@
+/* act 02: the rewirable city */
+#rank .rank-tower { cursor: pointer; outline: none; }
+#rank .rank-tower:focus-visible polygon { stroke: var(--accent); }
+#rank .rank-callout ul { list-style: none; margin: 6px 0 4px; padding: 0; font: 12px/1.6 var(--font-mono); }
+#rank .rank-callout li { display: flex; justify-content: space-between; gap: 8px; color: var(--text-quiet); }
+#rank .rank-callout li b { font-weight: 400; color: var(--text); font-variant-numeric: tabular-nums; }
+#rank .leader circle { fill: var(--bone-50); stroke: var(--text); stroke-width: 1; }
+/* the city is wider than tall: trim the empty band the shared scene height leaves */
+#rank .scene { height: min(46vw, 580px); }
+@media (max-width: 960px) { #rank .scene { height: min(calc(0.86 * (100vw - 32px)), 520px); } }
+/* a ten-column row must fit the 330 px step column: small cells, no name column, the caption says what it is */
+#rank .mx { grid-template-columns: auto; }
+#rank .mx-body { padding: 3px 4px; }
+#rank .mx-row { gap: 1px; }
+#rank .mx-row span, #rank .mx-row i { min-width: 0; width: 28px; padding: 2px 0; text-align: center; font-size: 10.5px; letter-spacing: -0.03em; }
+#rank .mx-row span { transition: background-color 240ms cubic-bezier(0.2, 0.8, 0.2, 1), color 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+#rank .mx-row i { font-size: 9.5px; letter-spacing: -0.05em; }
+#rank .mx figcaption { max-width: 300px; line-height: 1.5; }
+/* a handle on the second line of a two-line equation sits under KaTeX's first-line box: lift it so it takes the pointer */
+#rank .live [data-p] { position: relative; z-index: 1; }

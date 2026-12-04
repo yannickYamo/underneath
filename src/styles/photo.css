@@ -1,0 +1,37 @@
+/* Act 3: the close-up of the photo's numbers, and the loading line. */
+.ph-wait { position: absolute; inset: 0; display: grid; place-items: center; font: 13px var(--font-mono); color: var(--text-quiet); }
+.ph-box { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ph-numbers .callout-h { margin-bottom: 4px; }
+.ph-grid { display: grid; text-align: right; font: 12px/1.5 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-quiet); padding-bottom: 4px; }
+.ph-grid .hi { color: var(--text); }
+.ph-btns { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ph-grid .at { color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
+.ph-px { fill: var(--accent); stroke: none; }
+
+/* one layer being made: column × row × weight. The shared matrix, set tighter so it fits the step column. */
+.ph-outer { width: 100%; }
+.ph-outer-g { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: end; gap: 6px 8px; }
+.ph-outer .mx-row span { box-sizing: border-box; width: 40px; min-width: 0; padding: 2px 2px; font-size: 11px; }
+.ph-outer .mx figcaption { display: none; }
+.ph-outer i { display: block; margin-bottom: 3px; font: normal 10px var(--font-mono); color: var(--text-quiet); }
+.ph-outer-s { align-self: center; font: 11px var(--font-mono); color: var(--text-quiet); white-space: nowrap; }
+.ph-outer-s b, .ph-outer-eq b { font-weight: 400; color: var(--accent-text); }
+.ph-outer-u { align-self: start; }
+.ph-outer-u i { display: none; }
+.ph-outer-c { cursor: crosshair; touch-action: manipulation; }
+.ph-outer-eq { margin: 8px 0 0; font: 12px/1.5 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-quiet); }
+
+/* the weights as a falling staircase; the kept ones in cobalt */
+.ph-stairs { width: 100%; }
+.ph-stairs-p { position: relative; height: 76px; border-bottom: 1px solid var(--line-strong); cursor: ew-resize; touch-action: pan-y; }
+.ph-stairs-p svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transition: clip-path 200ms var(--ease-out); }
+.ph-stairs-p path { vector-effect: non-scaling-stroke; fill: none; stroke: none; }
+.ph-stairs-p .all .l { stroke: var(--text); stroke-width: 1; }
+.ph-stairs-p .gone .a { fill: color-mix(in srgb, var(--text) 12%, transparent); }
+.ph-stairs-p .kept .a { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
+.ph-stairs-p .kept .l { stroke: var(--accent); stroke-width: 1.6; }
+.ph-stairs-k { position: absolute; top: -4px; bottom: 0; width: 0; border-left: 1px dashed var(--accent); transition: left 200ms var(--ease-out); pointer-events: none; }
+.ph-stairs-k b { position: absolute; top: 0; left: 6px; white-space: nowrap; font: 400 11px var(--font-mono); color: var(--accent-text); }
+.ph-stairs-k.flip b { left: auto; right: 6px; }
+.ph-stairs-x { display: flex; justify-content: space-between; margin-top: 4px; font: 11px var(--font-mono); color: var(--text-quiet); }
+.ph-stairs-n { margin: 6px 0 0; font: 12px/1.5 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-quiet); }
