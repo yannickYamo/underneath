@@ -30,13 +30,13 @@ export default function Museum({ acts, brand }: { acts: ComponentType[]; brand: 
     let w: World | null = null, dead = false;
     const start = () => {
       if (dead || !canvas.current) return;
-      w = new World(canvas.current, c, {
+      try { w = new World(canvas.current, c, {
         near: setNear,
         open: (i) => { back.current = document.activeElement as HTMLElement | null; setLeaving(false); setShown(false); setOpen(i); },
         shown: () => setShown(true),
         closed: () => { setOpen(null); setLeaving(false); },
         moved: () => setMoved(true),
-      }, () => { const b = book.current?.getBoundingClientRect(); return b && b.width ? { cx: b.left + b.width / 2, cy: b.top + b.height / 2, w: b.width, h: b.height } : null; }, reduce, SHORT);
+      }, () => { const b = book.current?.getBoundingClientRect(); return b && b.width ? { cx: b.left + b.width / 2, cy: b.top + b.height / 2, w: b.width, h: b.height } : null; }, reduce, SHORT); } catch { location.hash = '#page'; return; } // no 3D after all: the page has the same five machines
       world.current = w;
     };
     // the covers and plinths are lettered in the page's own faces: wait for them

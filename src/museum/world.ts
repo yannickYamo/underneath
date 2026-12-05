@@ -33,6 +33,8 @@ export class World {
   private keys = new Set<string>();
   private solids: [number, number, number][] = [];
   private rings: THREE.Mesh[] = [];
+  private ribbons: THREE.Mesh[] = [];
+  private laid = '';                          // where the open book was last drawn
   private books: { g: THREE.Group; hinge: THREE.Group; p0: THREE.Vector3; q0: THREE.Quaternion; parts: THREE.Mesh[] }[] = [];
   private hits: THREE.Object3D[] = [];
   private anim: ((t: number) => void)[] = [];
@@ -342,7 +344,7 @@ export class World {
       q.fillStyle = c.cobalt; q.fillRect(54, 214, 96, 8);
     }) }));
     cover.rotation.y = Math.PI; cover.position.set(-(PW + PM) / 2, 0, -BT / 2 - 0.002); hinge.add(cover);
-    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.5, 0.012), this.m.cobalt); ribbon.position.set(PW * 0.72, -PH / 2 - 0.16, BT / 2 + PT / 2); g.add(ribbon);
+    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.5, 0.012), this.m.cobalt); ribbon.position.set(PW * 0.72, -PH / 2 - 0.16, BT / 2 + PT / 2); g.add(ribbon); this.ribbons.push(ribbon);
     g.add(hinge);
     const tilt = -1.08, nrm = new THREE.Vector3(0, Math.sin(-tilt), Math.cos(-tilt));
     g.rotation.x = tilt;
@@ -415,6 +417,7 @@ export class World {
     this.openI = i; this.dir = 1; this.target = null; this.goal = null; this.keys.clear(); this.vel.set(0, 0, 0);
     this.books[i].parts.forEach((p) => { p.castShadow = false; });
     this.ev.open(i);
+    this.dirty = true;
     if (this.reduce) { this.o = 1; this.ev.shown(); }
   }
 
@@ -436,7 +439,8 @@ export class World {
     const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
     const t = now / 1000;
     const resting = this.openI !== null && this.o === 1 && this.dir === 1;
-    if (resting && !this.dirty) { this.placeBook(); return; }
+    // an open book at rest is drawn once, and again only if the page under it moves
+    if (resting && !this.dirty) { const b = this.rect(); if (`${b?.cx},${b?.cy},${b?.w},${b?.h}` === this.laid) return; }
     this.dirty = false;
     if (this.openI === null) this.step(dt);
     this.animateVisitor(dt, t);
@@ -474,7 +478,8 @@ export class World {
     if (this.openI === null) return;
     const b = this.books[this.openI], k = ease(this.o), vw = this.canvas.clientWidth, vh = this.canvas.clientHeight;
     const upp = (this.cam.top - this.cam.bottom) / this.cam.zoom / vh;
-    const rc = this.rect() ?? { cx: vw / 2, cy: vh / 2, w: Math.min(vw - 48, 1320), h: Math.min(vh - 96, 860) };
+    const live = this.rect(); this.laid = `${live?.cx},${live?.cy},${live?.w},${live?.h}`;
+    const rc = live ?? { cx: vw / 2, cy: vh / 2, w: Math.min(vw - 48, 1320), h: Math.min(vh - 96, 860) };
     const right = new THREE.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 1), back = new THREE.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 2);
     const p1 = this.cam.position.clone().addScaledVector(back, -30).addScaledVector(right, (rc.cx - vw / 2) * upp).addScaledVector(up, -(rc.cy - vh / 2) * upp);
     const mid = b.p0.clone().lerp(p1, k); mid.y += Math.sin(Math.PI * k) * 1.2;
@@ -483,6 +488,7 @@ export class World {
     const sx = ((rc.w / 2) * upp) / PW, sy = (rc.h * upp) / PH;
     b.g.scale.set(1 + (sx - 1) * k, 1 + (sy - 1) * k, 1 + ((sx + sy) / 2 - 1) * k * 0.4);
     this.setHinge(this.openI, ease((this.o - 0.3) / 0.7));
+    this.ribbons[this.openI].visible = this.o < 0.3;
   }
 
   private step(dt: number) {
