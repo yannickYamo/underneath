@@ -11,7 +11,12 @@
 
 .museum-intro { position: absolute; left: max(3vw, 16px); top: 76px; max-width: min(23rem, 78vw); padding: var(--space-4) var(--space-5) var(--space-5); background: var(--surface); border: 1px solid var(--text); pointer-events: none; transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out); }
 .museum-intro.gone { opacity: 0; transform: translateY(-8px); }
-.museum-intro h1 { font-size: clamp(28px, 2.6vw, 38px); line-height: 1.05; margin: 0 0 var(--space-3); }
+.museum-top h1 { margin: 0; font: inherit; letter-spacing: normal; }
+.museum-intro .by-touch { display: none; }
+@media (pointer: coarse) { .museum-intro .by-key { display: none; } .museum-intro .by-touch { display: inline; } .book-x kbd { display: none; } }
+@media (min-width: 901px) { .museum-intro { left: auto; right: max(3vw, 16px); top: 84px; } }
+.museum-rail button:focus-visible { outline-offset: -2px; }
+.museum-intro h2 { font-size: clamp(28px, 2.6vw, 38px); line-height: 1.05; margin: 0 0 var(--space-3); }
 .museum-intro p { margin: 0; max-width: 34ch; font-size: 15px; line-height: 1.5; color: var(--text-quiet); }
 
 .museum-rail { position: absolute; inset: auto 0 0 0; padding: var(--space-7) max(3vw, 16px) var(--space-3); pointer-events: none; background: linear-gradient(transparent, color-mix(in srgb, var(--ground) 92%, transparent) 55%); }

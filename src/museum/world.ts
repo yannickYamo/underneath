@@ -317,7 +317,7 @@ export class World {
     const pl = this.box(2.6, 1.1, 2.2, this.m.stone, x, 0.55, EX_Z, true);
     const num = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.1), new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.9, map: this.tex(520, 220, (g) => {
       g.fillStyle = c.g700; g.font = '500 96px "Fragment Mono", ui-monospace, monospace'; g.textBaseline = 'middle'; g.fillText(String(i + 1).padStart(2, '0'), 34, 116);
-      g.fillStyle = c.g500; g.font = '400 30px "Host Grotesk", system-ui, sans-serif'; g.fillText(this.labels[i], 190, 118);
+      g.fillStyle = c.g500; g.font = '400 46px "Host Grotesk", system-ui, sans-serif'; g.fillText(this.labels[i], 190, 120);
     }) }));
     num.position.set(0, 0, 1.101); pl.add(num);
     const em = new THREE.Group(); em.position.set(x, 1.1, EX_Z); this.scene.add(em); this.emblem(i, em);
@@ -409,6 +409,7 @@ export class World {
   goTo(i: number) {
     if (this.openI !== null) return;
     this.goal = i; this.armed = true; this.target = new THREE.Vector3(EX_X[i], 0, SPOT_Z); this.keys.clear();
+    if (!this.hasMoved) { this.hasMoved = true; this.ev.moved(); }
     if (this.reduce) { this.pos.copy(this.target); this.heading = Math.PI; }
   }
 
@@ -544,5 +545,6 @@ export class World {
       if (mat && !Array.isArray(mat)) { mat.map?.dispose(); mat.dispose(); }
     });
     this.r.dispose();
+    this.r.forceContextLoss();
   }
 }

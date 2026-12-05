@@ -32,7 +32,7 @@ export default function Museum({ acts, brand }: { acts: ComponentType[]; brand: 
       if (dead || !canvas.current) return;
       try { w = new World(canvas.current, c, {
         near: setNear,
-        open: (i) => { back.current = document.activeElement as HTMLElement | null; setLeaving(false); setShown(false); setOpen(i); },
+        open: (i) => { history.pushState({ book: i }, ''); back.current = document.activeElement as HTMLElement | null; setLeaving(false); setShown(false); setOpen(i); },
         shown: () => setShown(true),
         closed: () => { setOpen(null); setLeaving(false); },
         moved: () => setMoved(true),
@@ -44,14 +44,21 @@ export default function Museum({ acts, brand }: { acts: ComponentType[]; brand: 
     return () => { dead = true; w?.dispose(); world.current = null; };
   }, [reduce]);
 
-  const close = useCallback(() => { setLeaving(true); world.current?.close(); }, []);
+  const shut = useCallback(() => { setLeaving(true); world.current?.close(); }, []);
+  // an open book is one step in the history, so the phone's back button closes it
+  const close = useCallback(() => { if (history.state?.book !== undefined) history.back(); else shut(); }, [shut]);
+  useEffect(() => { window.addEventListener('popstate', shut); return () => window.removeEventListener('popstate', shut); }, [shut]);
+  useEffect(() => {
+    if (open === null) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [open, close]);
   useEffect(() => {
     if (open === null || !shown) return;
     const t = setTimeout(() => closeBtn.current?.focus(), 60);
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    window.addEventListener('keydown', key);
-    return () => { clearTimeout(t); window.removeEventListener('keydown', key); };
-  }, [open, shown, close]);
+    return () => clearTimeout(t);
+  }, [open, shown]);
 
   // the book is shut: hand the keyboard back to where it was
   useEffect(() => { if (open === null && back.current) { back.current.focus?.(); back.current = null; } }, [open]);
@@ -62,12 +69,12 @@ export default function Museum({ acts, brand }: { acts: ComponentType[]; brand: 
     <div className="museum">
       <canvas ref={canvas} className="museum-c" aria-label="A museum hall seen from above. Five lecterns each hold a book; a visitor walks between them." role="img" />
       <header className="museum-top" inert={busy}>
-        <a className="brand" href="#museum">{brand}Underneath</a>
+        <h1><a className="brand" href="#museum">{brand}Underneath</a></h1>
         <a className="museum-page" href="#page">Read it as a page</a>
       </header>
       <div className={`museum-intro${moved || busy ? ' gone' : ''}`} aria-hidden={moved || busy}>
-        <h1>Five everyday machines, opened up.</h1>
-        <p>Walk with the arrow keys, or press on the floor. Stop at a book and it opens.</p>
+        <h2>Five everyday machines, opened up.</h2>
+        <p><span className="by-key">Walk with the arrow keys, or press on the floor.</span><span className="by-touch">Press on the floor to walk.</span> Stop at a book and it opens.</p>
       </div>
       <nav className="museum-rail" aria-label="The five books" inert={busy}>
         <p className="museum-near" aria-live="polite">{near !== null && !busy ? <><b>{String(near + 1).padStart(2, '0')}</b> {MACHINES[near].title}<span> · stop here, or press Enter</span></> : ' '}</p>
