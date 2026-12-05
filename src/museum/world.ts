@@ -2,10 +2,11 @@
    A visitor walks it; five lecterns each hold a book. Stopping at one lifts the book off the lectern,
    turns it to face the viewer and opens it; the page then lays the experience on its two pages. */
 import * as THREE from 'three';
-import { banner, painting, person, rng, tree, type Ink, type Person } from './paper';
+import { balloon, banner, cat, heart, painting, person, pigeon, rng, scroll, tree, type Ink, type Person } from './paper';
+import { city } from './city';
 
-export type Palette = Record<'ground' | 'paper' | 'bone' | 'c200' | 'c300' | 'c500' | 'g500' | 'g600' | 'g700' | 'g800' | 'ink' | 'cobalt' | 'cobaltLight' | 'cream' | 'kraft' | 'bark' | 'terra' | 'ochre' | 'sage' | 'teal' | 'rose' | 'night' | 'skin1' | 'skin2' | 'skin3' | 'skin4' | 'hair1' | 'hair2' | 'hair3' | 'hair4', string>;
-export type Events = { near(i: number | null): void; open(i: number): void; shown(): void; closed(): void; moved(): void };
+export type Palette = Record<'ground' | 'paper' | 'bone' | 'c200' | 'c300' | 'c500' | 'g500' | 'g600' | 'g700' | 'g800' | 'ink' | 'cobalt' | 'cobaltLight' | 'zinc' | 'cream' | 'kraft' | 'bark' | 'terra' | 'ochre' | 'sage' | 'teal' | 'rose' | 'night' | 'skin1' | 'skin2' | 'skin3' | 'skin4' | 'hair1' | 'hair2' | 'hair3' | 'hair4', string>;
+export type Events = { near(i: number | null): void; open(i: number): void; shown(): void; closed(): void; moved(): void; hint(s: string | null): void };
 export type Rect = { cx: number; cy: number; w: number; h: number };
 
 const HALF_X = 29.25, HALF_Z = 8, WALL_H = 8, VAULT = 5.5, BAY = 4.5;
@@ -15,17 +16,36 @@ const PW = 1.2, PH = 1.6, PM = 0.06, BT = 0.04, PT = 0.14; // the book: page, ma
 const AZ = (31 * Math.PI) / 180, SA = Math.sin(AZ), CA = Math.cos(AZ); // the camera stands a little to the right of the hall's cross axis
 const ease = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
 /* paper: every still surface carries the same faint fibre and mottle, laid in the world so it does not slide */
+const FADE = { value: new THREE.Color() };   // the page's own colour: what lies far from the hall is printed fainter, down to nothing
 const GRAIN = `varying vec3 vWp;
+uniform vec3 uFade;
 float ph(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float pn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ph(i), ph(i + vec2(1.0, 0.0)), f.x), mix(ph(i + vec2(0.0, 1.0)), ph(i + vec2(1.0, 1.0)), f.x), f.y); }
-float grain(vec3 w){ vec2 p = vec2(w.x + w.z * 0.37, w.y * 0.93 + w.z * 0.81); return 0.89 + 0.08 * pn(p * 0.9) + 0.07 * pn(p * vec2(2.6, 9.0)) + 0.05 * pn(p * 15.0); }`;
-const paper = <T extends THREE.Material>(mat: T): T => {
+vec2 sheet(vec3 w){ return vec2(w.x + w.z * 0.37, w.y * 0.93 + w.z * 0.81); }
+float grain(vec3 w){ vec2 p = sheet(w); return 0.88 + 0.08 * pn(p * 0.9) + 0.08 * pn(p * vec2(2.6, 9.0)) + 0.06 * pn(p * 15.0); }
+vec3 crease(vec3 w){ vec2 p = sheet(w); return 0.2 * vec3(pn(p * 0.5) - 0.5, pn(p * 0.5 + 31.7) - 0.5, 0.0) + 0.1 * vec3(pn(p * vec2(3.0, 11.0)) - 0.5, pn(p * vec2(11.0, 3.0) + 9.0) - 0.5, 0.0); }
+float fadeAt(vec3 w){ float l = length(max(abs(w.xz - vec2(-0.4, -3.4)) - vec2(30.3, 12.0), 0.0)); return 0.3 * smoothstep(0.0, 1.2, l) + 0.7 * smoothstep(6.0, 60.0, l); }`;
+/* paper: fibre and soft creases laid in the world (tooth), and the fade into the page; a moving card takes the fade only */
+const paper = <T extends THREE.Material>(mat: T, tooth = true): T => {
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uFade = FADE;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GRAIN).replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= grain(vWp);');
+    let f = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GRAIN).replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, uFade, fadeAt(vWp));\n#include <tonemapping_fragment>');
+    if (tooth) f = f.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= grain(vWp);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + crease(vWp));');
+    sh.fragmentShader = f;
   };
+  mat.customProgramCacheKey = () => (tooth ? 'paper' : 'card');
   return mat;
 };
+/* the lens: sharp across a band at the visitor's height on the screen, softer above and below, as a model is photographed */
+const LENS = `uniform sampler2D t; uniform vec2 px; uniform vec3 f; varying vec2 vUv;
+void main(){
+  float r = f.z * smoothstep(f.y, f.y + 0.46, abs(vUv.y - f.x));
+  vec3 c = texture2D(t, vUv).rgb;
+  if (r > 0.5) { for (int i = 0; i < 14; i++) { float k = float(i) + 0.5, a = k * 2.39996; c += texture2D(t, vUv + vec2(cos(a), sin(a)) * sqrt(k / 14.0) * r * px).rgb; } c /= 15.0; }
+  gl_FragColor = vec4(c, 1.0);
+  #include <colorspace_fragment>
+}`;
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt));
 
 export class World {
@@ -69,6 +89,20 @@ export class World {
   private hasMoved = false;
   private down = false;
   private off: (() => void)[] = [];
+  private iron = '';
+  private mats = new WeakMap<HTMLCanvasElement, THREE.Material>();
+  private pops: { o: THREE.Object3D; x: number; fold: boolean; reach: number; p: number; v: number; wait: number; on: boolean; done: boolean }[] = [];
+  private rt: THREE.WebGLRenderTarget | null = null;
+  private lens!: THREE.ShaderMaterial;
+  private lensScene = new THREE.Scene();
+  private lensCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private toys: THREE.Object3D[] = [];
+  private after: (() => void) | null = null;       // what to do on arriving where the visitor was sent
+  private spin = [0, 0, 0, 0, 0];
+  private puss!: { g: THREE.Group; mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; tex: Record<'sit' | 'happy' | 'walk1' | 'walk2', THREE.Texture>; purr: number; follow: number; near: boolean; hearts: { m: THREE.Mesh; t: number; dx: number }[] };
+  private birds: { g: THREE.Group; mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; tex: THREE.Texture[]; from: THREE.Vector3; to: THREE.Vector3; u: number }[] = [];
+  private loon!: { g: THREE.Group; line: THREE.Line; home: THREE.Vector3; t: number };
+  private rnd = rng(5);
   private ray = new THREE.Raycaster();
   private floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -82,6 +116,7 @@ export class World {
     this.r.shadowMap.autoUpdate = false;
     this.r.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.background = new THREE.Color(c.ground);
+    FADE.value.set(c.ground);
     this.materials();
     this.lights();
     this.hall();
@@ -91,6 +126,9 @@ export class World {
     this.art();
     this.people();
     EX_X.forEach((x, i) => this.exhibit(i, x));
+    this.makeToys();
+    city({ scene: this.scene, m: this.m, k: this.k, c: this.c, reduce, iron: this.iron, anim: this.anim, paper, box: (...a) => this.box(...a), card: (...a) => this.card(...a), pop: (...a) => this.pop(...a) });
+    this.makeLens();
     this.makeVisitor();
     this.camT.set(this.pos.x, 0, 0);
     this.listen();
@@ -104,15 +142,16 @@ export class World {
   private materials() {
     const c = this.c, plain = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0, ...o });
     const std = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => paper(plain(color, o));
-    this.k = { cream: c.cream, kraft: c.kraft, bark: c.bark, terra: c.terra, ochre: c.ochre, sage: c.sage, teal: c.teal, rose: c.rose, night: c.night, ink: c.g800 };
-    const iron = '#' + new THREE.Color(c.sage).lerp(new THREE.Color(c.g800), 0.42).getHexString(); // the green that old iron halls are painted
+    this.k = { zinc: c.zinc, cream: c.cream, kraft: c.kraft, bark: c.bark, terra: c.terra, ochre: c.ochre, sage: c.sage, teal: c.teal, rose: c.rose, night: c.night, ink: c.g800 };
+    const iron = this.iron = '#' + new THREE.Color(c.sage).lerp(new THREE.Color(c.g800), 0.42).getHexString(); // the green that old iron halls are painted
     this.m = {
       stone: std(c.bone), paper: std(c.paper), wall: std(c.cream), concrete: std(c.c200), deep: std(c.teal), base: std(c.kraft),
       iron: std(iron), dark: std(c.g700), ink: std(c.g800), cobalt: std(c.cobalt),
+      road: std(c.c300), zinc: std(c.zinc),
       cream: std(c.cream), kraft: std(c.kraft), bark: std(c.bark), terra: std(c.terra), ochre: std(c.ochre), sage: std(c.sage), teal: std(c.teal), rose: std(c.rose), night: std(c.night),
       // what moves keeps a plain face: grain laid in the world would slide across it
-      mInk: plain(c.g800), mDark: plain(c.g700), mCobalt: plain(c.cobalt), mPaper: plain(c.paper), mTerra: plain(c.terra, { flatShading: true }), mOchre: plain(c.ochre, { flatShading: true }), mTeal: plain(c.teal, { flatShading: true }), mRose: plain(c.rose, { flatShading: true }), mCream: plain(c.cream, { flatShading: true, side: THREE.DoubleSide }),
-      glass: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }), // unlit: a third of the frame otherwise
+      mInk: plain(c.g800), mDark: plain(c.g700), mCobalt: plain(c.cobalt), mPaper: plain(c.paper), mTerra: plain(c.terra, { flatShading: true }), mOchre: plain(c.ochre, { flatShading: true }), mTeal: plain(c.teal, { flatShading: true }), mRose: plain(c.rose, { flatShading: true }), mCream: plain(c.cream, { flatShading: true, side: THREE.DoubleSide }), mIron: plain(iron),
+      glass: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false }), // unlit: a third of the frame otherwise
       shade: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
       line: new THREE.LineBasicMaterial({ color: c.ink, transparent: true, opacity: 0.38 }),
       bar: new THREE.LineBasicMaterial({ color: c.g500, transparent: true, opacity: 0.55 }),
@@ -120,8 +159,9 @@ export class World {
   }
 
   private lights() {
-    this.scene.add(new THREE.HemisphereLight('#fff7ea', this.c.kraft, 1.2));
-    const sun = new THREE.DirectionalLight('#ffe9c8', 2.1);
+    this.scene.add(new THREE.HemisphereLight('#fff3e0', this.c.kraft, 1.25));
+    const sun = new THREE.DirectionalLight('#ffe2b8', 2.15);
+    sun.shadow.intensity = 0.82;   // light comes back off pale card: no shadow goes black
     sun.position.set(14, 34, 20);
     sun.target.position.set(-2, 0, -3);
     sun.castShadow = true;
@@ -287,14 +327,69 @@ export class World {
       this.box(0.14, 0.45, 0.7, this.m.iron, x - 1.05, 0.225, 5.2); this.box(0.14, 0.45, 0.7, this.m.iron, x + 1.05, 0.225, 5.2);
       this.solids.push([x - 0.8, 5.2, 0.6], [x, 5.2, 0.6], [x + 0.8, 5.2, 0.6]);
     }
-    const geos = [new THREE.IcosahedronGeometry(0.72, 0), new THREE.TorusKnotGeometry(0.46, 0.15, 90, 12, 2, 3), new THREE.OctahedronGeometry(0.8, 0), new THREE.DodecahedronGeometry(0.72, 0)];
-    [18, 9, -9, -18].forEach((x, i) => {
-      this.box(1.1, 1.2, 1.1, this.m.stone, x + 4.5 * (i < 2 ? -1 : 1) * 0 + 0, 0.6, 6.9, true);
-      const s = new THREE.Mesh(geos[i], [this.m.mTerra, this.m.mOchre, this.m.mTeal, this.m.mRose][i]); s.position.set(x, 2.05, 6.9); s.castShadow = true;
-      if (i !== 1) s.add(new THREE.LineSegments(new THREE.EdgesGeometry(geos[i]), this.m.line));
-      this.scene.add(s); this.solids.push([x, 6.9, 0.85]);
-      if (!this.reduce) this.anim.push((t) => { s.rotation.y = t * 0.25 + i; });
+    // facing each book across the hall, its mathematics as a sculpture; a tap sets one spinning
+    EX_X.forEach((x, i) => {
+      const ped = this.box(1.1, 1.2, 1.1, this.m.stone, x, 0.6, 6.9, true);
+      const no = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.2), new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.9, map: this.tex(220, 240, (q) => { q.fillStyle = this.c.g500; q.font = '500 56px "Fragment Mono", ui-monospace, monospace'; q.fillText(String(i + 1).padStart(2, '0'), 22, 212); }) }));
+      no.position.z = 0.551; ped.add(no);
+      const g = new THREE.Group(); g.position.set(x, 1.2, 6.9); g.scale.setScalar(1.25); this.scene.add(g); this.sculpture(i, g);
+      this.solids.push([x, 6.9, 0.85]);
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2, 1.7), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(x, 2.1, 6.9); this.scene.add(hit);
+      let a = i, last = 0;
+      if (!this.reduce) { this.anim.push((t) => { const dt = Math.min(0.1, t - last); last = t; this.spin[i] *= Math.exp(-1.1 * dt); a += (0.22 + this.spin[i]) * dt; g.rotation.y = a; }); this.toy(hit, () => { this.spin[i] = 11; }); }
     });
+  }
+
+  /* the five ideas, cut and folded: circles that add up to a wave, a web with one busy page, a ball squeezed
+     along its three axes, a guess that tightens, and a net with a signal running through it */
+  private sculpture(i: number, g: THREE.Group) {
+    const m = this.m, live = !this.reduce;
+    const add = <T extends THREE.Object3D>(o: T, to: THREE.Object3D = g) => { o.traverse((q) => { q.castShadow = true; }); to.add(o); return o; };
+    const ball = (r: number, mat: THREE.Material, x = 0, y = 0, z = 0, to: THREE.Object3D = g) => { const b = add(new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat), to); b.position.set(x, y, z); return b; };
+    const rod = (a: THREE.Vector3, b: THREE.Vector3, r: number, mat: THREE.Material, to: THREE.Object3D = g) => { const c = add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 6), mat), to); c.position.copy(a).lerp(b, 0.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); return c; };
+    const ring = (r: number, w: number, mat: THREE.Material, to: THREE.Object3D = g) => add(new THREE.Mesh(new THREE.TorusGeometry(r, w, 6, 40), mat), to);
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    if (i === 0) { // the song: three turning circles, each riding on the last, and the wave they draw
+      const R = [0.5, 0.26, 0.13], arms: THREE.Group[] = []; let at: THREE.Object3D = g;
+      R.forEach((r, k) => { const a = new THREE.Group(); a.position.set(k ? R[k - 1] : 0, k ? 0 : 1.05, 0); at.add(a); ring(r, 0.028, [m.mIron, m.mTeal, m.mOchre][k], a); rod(V(0, 0, 0), V(r, 0, 0), 0.022, m.mIron, a); arms.push(a); at = a; });
+      ball(0.075, m.mTerra, R[2], 0, 0, at); rod(V(0, 0, 0), V(0, 1.05, 0), 0.035, m.mIron);
+      const pts: THREE.Vector3[] = []; for (let q = 0; q <= 60; q++) { const u = (q / 60) * Math.PI * 4; pts.push(V(-0.95 + q * 0.032, 0.32 + 0.12 * Math.sin(u) + 0.06 * Math.sin(3 * u) + 0.03 * Math.sin(5 * u), -0.3)); }
+      add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.03, 6), m.mTerra));
+      const set = (t: number) => arms.forEach((a, k) => { a.rotation.z = t * [0.9, 2.7, 4.5][k]; });
+      set(0.6); if (live) this.anim.push(set);
+    } else if (i === 1) { // the rank: pages joined by links, a surfer hopping from one to the next, the busiest page largest
+      const P = [V(-0.55, 0.45, 0.2), V(0.5, 0.5, -0.3), V(0, 1.05, 0), V(-0.35, 1.6, -0.3), V(0.45, 1.55, 0.3), V(0.05, 0.3, -0.5)], E = [[0, 2], [1, 2], [3, 2], [4, 2], [5, 2], [0, 5], [1, 4], [3, 4], [5, 1]];
+      P.forEach((p, k) => ball(k === 2 ? 0.27 : 0.13, k === 2 ? m.mOchre : [m.mCream, m.mTeal, m.mRose][k % 3], p.x, p.y, p.z));
+      E.forEach(([a, b]) => rod(P[a], P[b], 0.018, m.mIron));
+      const surfer = ball(0.07, m.mTerra), walk = [0, 2, 4, 1, 2, 3, 4, 2, 5, 1, 2, 0, 5, 2, 3, 2];
+      const set = (t: number) => { const u = t / 0.9, n = Math.floor(u) % walk.length; surfer.position.copy(P[walk[n]]).lerp(P[walk[(n + 1) % walk.length]], ease(u % 1)); };
+      set(0); if (live) this.anim.push(set);
+    } else if (i === 2) { // the photo: a ball squeezed along three axes, the longest counting most
+      const core = new THREE.Group(); core.position.y = 1.05; g.add(core);
+      const shell = add(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), m.mRose), core);
+      const S = [0.8, 0.46, 0.24], ax = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)], rods = ax.map((d) => rod(d.clone().negate(), d, 0.022, m.mIron, core));
+      const caps: { b: THREE.Mesh; d: THREE.Vector3; k: number }[] = [];
+      ax.forEach((d, k) => [1, -1].forEach((sg) => caps.push({ b: ball(0.07, [m.mOchre, m.mTeal, m.mTerra][k], 0, 0, 0, core), d: d.clone().multiplyScalar(sg), k })));
+      ring(0.8, 0.014, m.mIron, core); const r2 = ring(0.8, 0.014, m.mIron, core); r2.rotation.x = Math.PI / 2;
+      core.rotation.set(0.35, 0, 0.3);
+      const set = (t: number) => { const q = 0.5 - 0.5 * Math.cos(t * 0.7), s = S.map((v) => 0.8 + (v - 0.8) * q); shell.scale.set(s[0], s[1], s[2]); rods.forEach((r, k) => { r.scale.y = s[k] + 0.14; }); caps.forEach((c) => c.b.position.copy(c.d).multiplyScalar(s[c.k] + 0.14)); };
+      set(2.2); if (live) this.anim.push(set);
+    } else if (i === 3) { // the track: a path, and round it the guess of where the walker is, tighter at every step
+      const path = new THREE.CatmullRomCurve3([V(-0.8, 0.3, 0.3), V(-0.4, 0.75, -0.25), V(0.05, 1.05, 0.2), V(0.45, 1.4, -0.15), V(0.8, 1.75, 0.1)]);
+      add(new THREE.Mesh(new THREE.TubeGeometry(path, 60, 0.022, 6), m.mIron));
+      [0.52, 0.4, 0.3, 0.22, 0.15].forEach((r, k) => { const u = 0.04 + k * 0.23, h = ring(r, 0.024, m.mTeal); h.position.copy(path.getPoint(u)); h.lookAt(path.getPoint(u).add(path.getTangent(u))); h.scale.y = 0.62; });
+      rod(V(-0.8, 0, 0.3), V(-0.8, 0.3, 0.3), 0.03, m.mIron); rod(V(0.8, 0, 0.1), V(0.8, 1.75, 0.1), 0.03, m.mIron);
+      const bead = ball(0.085, m.mOchre), set = (t: number) => bead.position.copy(path.getPoint(0.5 - 0.5 * Math.cos(t * 0.8)));
+      set(1); if (live) this.anim.push(set);
+    } else { // the network: three layers, a thread from every bead to every bead of the next, a signal passing through
+      const L = [4, 5, 3].map((n, l) => Array.from({ length: n }, (_, q) => V((l - 1) * 0.72, 0.35 + ((q + 0.5) / n) * 1.5, (l === 1 ? 0.3 : -0.15) + 0.12 * Math.sin(q * 2.1))));
+      const seg: number[] = []; for (let l = 0; l < 2; l++) for (const a of L[l]) for (const b of L[l + 1]) seg.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      g.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(seg, 3)), new THREE.LineBasicMaterial({ color: this.c.terra })));
+      L.forEach((layer, l) => layer.forEach((p) => { ball(0.085, [m.mTeal, m.mOchre, m.mRose][l], p.x, p.y, p.z); }));
+      L.forEach((layer) => { const x = layer[0].x; rod(V(x, 0, -0.05), V(x, 0.3, -0.05), 0.03, m.mIron); });
+      const pulse = ball(0.06, m.mCream), set = (t: number) => { const u = t / 0.7, n = Math.floor(u), a = L[0][(n * 3) % 4], b = L[1][(n * 2 + 1) % 5], c = L[2][n % 3], f = u % 2; if (f < 1) pulse.position.copy(a).lerp(b, ease(f)); else pulse.position.copy(b).lerp(c, ease(f - 1)); };
+      set(0.4); if (live) this.anim.push(set);
+    }
   }
 
   /* each machine as a small sculpture: graphite and bone, the answer in cobalt */
@@ -393,12 +488,123 @@ export class World {
 
   /** a printed cut-out standing on the floor, turned to the viewer */
   private card(cv: HTMLCanvasElement, w: number, h: number, x: number, y: number, z: number, turn = AZ, top = false) {
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    let mat = this.mats.get(cv); // one sheet of card per drawing, however many are cut from it
+    if (!mat) { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; mat = paper(new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.95 }), false); this.mats.set(cv, mat); }
     const geo = new THREE.PlaneGeometry(w, h); geo.translate(0, top ? -h / 2 : h / 2, 0);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95 }));
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = true;
     const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = turn; g.add(mesh); this.scene.add(g);
     return { g, mesh };
+  }
+
+  /** what folds up off the page when the visitor comes level with it: a card on its hinge, or a solid rising */
+  private pop(o: THREE.Object3D, x: number, how: 'fold' | 'rise', reach = 17) {
+    if (this.reduce) return;
+    o.visible = false;
+    this.pops.push({ o, x, fold: how === 'fold', reach, p: 0, v: 0, wait: 0, on: false, done: false });
+  }
+
+  private unfold(dt: number) {
+    let live = false;
+    const st = Math.min(dt, 0.033);
+    for (const e of this.pops) {
+      if (e.done) continue;
+      if (!e.on) { const d = Math.abs(e.x - this.camT.x); if (d > e.reach) continue; e.on = true; e.wait = 0.2 + (d / e.reach) * 0.9 + ((((e.x * 7.13 + e.reach) % 1) + 1) % 1) * 0.4; }
+      live = true;
+      if (e.wait > 0) { e.wait -= dt; continue; }
+      // a hinge with a light spring: the card comes up fast, goes a little past upright and quivers back
+      e.o.visible = true; e.v += (95 * (1 - e.p) - 10.5 * e.v) * st; e.p += e.v * st;
+      if (Math.abs(1 - e.p) < 0.003 && Math.abs(e.v) < 0.03) { e.p = 1; e.done = true; }
+      if (e.fold) e.o.rotation.x = -(1 - e.p) * 1.5; else e.o.scale.y = Math.max(0.001, e.p);
+    }
+    return live;
+  }
+
+  private makeLens() {
+    if (!this.r.capabilities.isWebGL2 || !(this.r.extensions.has('EXT_color_buffer_float') || this.r.extensions.has('EXT_color_buffer_half_float'))) return;
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType });
+    this.lens = new THREE.ShaderMaterial({ uniforms: { t: { value: this.rt.texture }, px: { value: new THREE.Vector2() }, f: { value: new THREE.Vector3(0.5, 0.2, 0) } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: LENS, depthTest: false, depthWrite: false });
+    this.lensScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.lens));
+  }
+
+  /* ---------- things to play with: a cat to stroke, pigeons that scatter, a balloon that gets away ---------- */
+
+  private toy(o: THREE.Object3D, tap: () => void) { o.userData.tap = tap; this.toys.push(o); }
+
+  private makeToys() {
+    const k = this.k, tex = (cv: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+    // the cat
+    const c = this.card(cat('sit', k), 1.2, 0.96, 22.4, 0, -3.1), mat = c.mesh.material as THREE.MeshStandardMaterial;
+    const hearts = [0, 1, 2, 3, 4].map((i) => { const h = this.card(heart(i % 2 ? k.terra : k.rose), 0.36, 0.36, 0, 0, 0); h.mesh.castShadow = false; h.g.visible = false; return { m: h.g as unknown as THREE.Mesh, t: 9, dx: (i - 2) * 0.26 }; });
+    this.puss = { g: c.g, mesh: c.mesh, mat, tex: { sit: mat.map!, happy: tex(cat('happy', k)), walk1: tex(cat('walk1', k)), walk2: tex(cat('walk2', k)) }, purr: 0, follow: 0, near: false, hearts };
+    this.toy(c.mesh, () => { const p = this.puss.g.position; if (Math.hypot(this.pos.x - p.x, this.pos.z - p.z) < 1.9) this.pet(); else this.send(new THREE.Vector3(p.x + 1.15, 0, p.z + 0.55), () => this.pet()); });
+    // pigeons on the carpet
+    const poses = [tex(pigeon('stand', k)), tex(pigeon('up', k)), tex(pigeon('down', k))], stand = pigeon('stand', k);
+    for (const [x, z] of [[15.2, 2.5], [14.3, 3.3], [16.1, 3.5], [-6.6, 2.2], [-7.6, 3.1]]) {
+      const b = this.card(stand, 0.62, 0.46, x, 0, z), m = (b.mesh.material = (b.mesh.material as THREE.MeshStandardMaterial).clone()) as THREE.MeshStandardMaterial;
+      paper(m, false); m.map = poses[0];
+      if (this.rnd() < 0.5) b.mesh.scale.x = -1;
+      this.birds.push({ g: b.g, mesh: b.mesh, mat: m, tex: poses, from: new THREE.Vector3(x, 0, z), to: new THREE.Vector3(x, 0, z), u: -1 });
+    }
+    // the balloon a child is holding by the second screen
+    const home = new THREE.Vector3(5.2 + 0.47 * CA, 2.05, -4.7 - 0.47 * SA), b = this.card(balloon(k.terra, k), 0.52, 0.7, home.x, home.y, home.z);
+    const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -0.03, -0.92, 0], 3)), new THREE.LineBasicMaterial({ color: this.c.g700 }));
+    b.g.add(line); this.loon = { g: b.g, line, home, t: 0 };
+    this.toy(b.mesh, () => { if (this.loon.t === 0) this.loon.t = 0.001; });
+  }
+
+  /** walk somewhere, then do something there */
+  private send(to: THREE.Vector3, then: () => void) {
+    if (this.openI !== null) return;
+    this.goal = null; this.keys.clear(); this.after = then;
+    if (!this.hasMoved) { this.hasMoved = true; this.ev.moved(); }
+    if (this.reduce) { this.pos.copy(to); this.target = to; this.path = []; } else this.walkTo(to);
+  }
+
+  private pet() {
+    const s = this.puss; s.purr = 2.8; s.follow = 32;
+    s.hearts.forEach((h, i) => { h.t = -i * 0.22; });
+    this.ev.hint('It purrs. It will follow you for a while.');
+  }
+
+  private play(dt: number, t: number) {
+    // the cat: purrs when stroked, then keeps you company
+    const s = this.puss, p = s.g.position, dx = this.pos.x - p.x, dz = this.pos.z - p.z, d = Math.hypot(dx, dz);
+    let pose: 'sit' | 'happy' | 'walk1' | 'walk2' = 'sit';
+    if (s.purr > 0) { s.purr -= dt; pose = 'happy'; s.mesh.scale.y = this.reduce ? 1 : 1 + 0.035 * Math.sin(t * 26); if (s.purr <= 0) { s.mesh.scale.y = 1; this.ev.hint(null); } }
+    else if (s.follow > 0) {
+      s.follow -= dt;
+      if (d > 2.5) { const v = Math.min(5.6, 2 + d) * dt; p.x += (dx / d) * v; p.z += (dz / d) * v; pose = Math.sin(t * 15) > 0 ? 'walk1' : 'walk2'; }
+    }
+    if (pose !== 'sit' || d < 4) s.mesh.scale.x = dx * CA - dz * SA < 0 ? -1 : 1;
+    if (s.mat.map !== s.tex[pose]) s.mat.map = s.tex[pose];
+    const near = d < 2.3 && this.nearI === null && s.purr <= 0;
+    if (near !== s.near) { s.near = near; if (s.purr <= 0) this.ev.hint(near ? 'The museum cat. Press Enter, or tap it, to stroke it.' : null); }
+    for (const h of s.hearts) {
+      h.t += dt; const on = h.t > 0 && h.t < 1.5; h.m.visible = on;
+      if (on) { const u = h.t / 1.5; h.m.position.set(p.x + h.dx * CA + 0.15 * Math.sin(h.t * 5 + h.dx * 9), 1.0 + u * 1.7, p.z - h.dx * SA); h.m.scale.setScalar(Math.sin(Math.PI * Math.min(1, u * 1.15)) * 1.2 + 0.05); }
+    }
+    // pigeons: up and away when you come close, down again further along the hall
+    for (const b of this.birds) {
+      if (b.u < 0) {
+        if (Math.hypot(this.pos.x - b.from.x, this.pos.z - b.from.z) > 2.3) { if (!this.reduce) b.mesh.rotation.z = Math.sin(t * 1.7 + b.from.x * 3) > 0.92 ? -0.25 : 0; continue; }
+        const away = Math.abs(this.vel.x) > 0.5 ? Math.sign(this.vel.x) : b.from.x > this.pos.x ? 1 : -1;
+        let x = b.from.x + away * (6 + this.rnd() * 6); if (Math.abs(x) > HALF_X - 3) x = b.from.x - away * (7 + this.rnd() * 5);
+        b.to.set(x, 0, 1.4 + this.rnd() * 2.4); b.u = 0; b.mesh.rotation.z = 0;
+      }
+      b.u = this.reduce ? 1 : b.u + dt / 1.8;
+      const u = Math.min(1, b.u), e = ease(u);
+      b.g.position.set(b.from.x + (b.to.x - b.from.x) * e, Math.sin(Math.PI * u) * 3.6, b.from.z + (b.to.z - b.from.z) * e);
+      b.mesh.scale.x = b.to.x - b.from.x > 0 ? 1 : -1; b.mat.map = b.tex[Math.sin(t * 24) > 0 ? 1 : 2];
+      if (u >= 1) { b.from.copy(b.to); b.u = -1; b.mat.map = b.tex[0]; }
+    }
+    // the balloon: let go, it climbs to the glass and stays there; a new one is in the child's hand a little later
+    const L = this.loon;
+    if (L.t > 0) {
+      L.t += dt; const up = Math.min(9.4, L.t * 1.9), back = L.t > 15 ? Math.min(1, (L.t - 15) / 0.7) : 0;
+      if (back > 0) { L.g.position.copy(L.home); L.g.scale.setScalar(back); L.g.rotation.z = 0; if (back === 1) L.t = 0; }
+      else { L.g.position.set(L.home.x + 0.5 * Math.sin(L.t * 0.9), L.home.y + up, L.home.z + 0.3 * Math.sin(L.t * 0.6)); L.g.rotation.z = 0.12 * Math.sin(L.t * 1.6); }
+    } else if (!this.reduce) L.g.rotation.z = 0.06 * Math.sin(t * 1.1);
   }
 
   /** a painting in a frame, on a wall that faces the hall */
@@ -431,10 +637,17 @@ export class World {
     // a banner on every pier, two long ones beside the clock
     const cols = [k.terra, k.ochre, k.teal, k.night];
     for (let b = 1; b < n; b++) {
-      const c = this.card(banner(cols[b % 4], k, b % 4, 70 + b), 0.62, 1.86, -HALF_X + BAY * b, 5.3, -HALF_Z + 0.3, 0, true);
+      const c = this.card(banner(cols[b % 4], k, b % 5, 70 + b), 0.62, 1.86, -HALF_X + BAY * b, 5.3, -HALF_Z + 0.3, 0, true); this.pop(c.mesh, -HALF_X + BAY * b, 'fold');
       if (!this.reduce) this.anim.push((t) => { c.g.rotation.x = 0.03 + 0.03 * Math.sin(t * 0.9 + b); });
     }
     for (const z of [-4.6, 4.6]) this.card(banner(z < 0 ? k.terra : k.teal, k, z < 0 ? 1 : 3, 95 + z), 1.25, 3.75, -HALF_X + 0.06, 9.9, z, Math.PI / 2, true);
+    // over each book, its one line of mathematics on a scroll
+    ['X(f) = Σ x(t) e ^−2πift', 'π = π P', 'A = U Σ V ^T', 'x ← x + K (z − Hx)', 'w ← w − η ∇L'].forEach((line, i) => {
+      const t = new THREE.CanvasTexture(scroll(line, k)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      const geo = new THREE.PlaneGeometry(3.9, 1.03); geo.translate(0, -0.515, 0);
+      const sc = new THREE.Mesh(geo, paper(new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, side: THREE.DoubleSide }), false)); sc.position.set(EX_X[i], 7.5, -HALF_Z + 0.34); sc.castShadow = true;
+      this.scene.add(sc); this.pop(sc, EX_X[i], 'fold');
+    });
     // bunting under the glass: paper pennants on a slack string, bay after bay
     const [by, bz] = this.arc((Math.PI * 5) / 8), pos: number[] = [], col: number[] = [], line: number[] = [], pal = [k.terra, k.cream, k.ochre, k.teal, k.rose].map((h) => new THREE.Color(h));
     for (let b = 0; b < n; b++) for (let j = 0; j < 9; j++) {
@@ -448,10 +661,10 @@ export class World {
     this.scene.add(new THREE.Mesh(flags, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     this.scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(line, 3)), m.bar));
     // trees in pots: two printed cards slotted through each other
-    ([[0, 7.0, 0], [-27.9, 2.3, 1], [-27.9, -2.3, 0], [27.9, -6.8, 1], [27.6, 6.7, 0], [-9, -6.9, 1], [9, -6.9, 0]] as const).forEach(([x, z, a], i) => {
+    ([[4.5, 7.05, 0], [-27.9, 2.3, 1], [-27.9, -2.3, 0], [27.9, -6.8, 1], [27.6, 6.7, 0], [-9, -6.9, 1], [9, -6.9, 0]] as const).forEach(([x, z, a], i) => {
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 0.56, 10), a ? m.teal : m.terra); pot.position.set(x, 0.28, z); pot.castShadow = true; this.scene.add(pot);
       const cv = tree(k, 20 + i, !!a), s = i > 4 ? 0.78 : 1;
-      this.card(cv, 2.1 * s, 2.62 * s, x, 0.5, z); this.card(cv, 2.1 * s, 2.62 * s, x, 0.5, z, AZ + Math.PI / 2);
+      this.pop(this.card(cv, 2.1 * s, 2.62 * s, x, 0.5, z).mesh, x, 'fold'); this.pop(this.card(cv, 2.1 * s, 2.62 * s, x, 0.5, z, AZ + Math.PI / 2).mesh, x, 'fold');
       this.solids.push([x, z, 0.46]);
     });
     // folded birds that circle under the vault
@@ -483,15 +696,15 @@ export class World {
     // looking at the paintings, by the sculptures, talking by the doors
     ([
       [13.9, -5.0, 'back', { bag: k.ochre, style: 2 }], [12.6, -4.8, 'back', { hat: k.terra, pack: k.kraft }],
-      [4.1, -5.1, 'back', { dress: true, scarf: k.cream, style: 3 }], [5.2, -4.7, 'back', { small: true, balloon: k.terra, style: 4 }],
+      [4.1, -5.1, 'back', { dress: true, scarf: k.cream, style: 3 }], [5.2, -4.7, 'back', { small: true, hold: true, style: 4 }],
       [-4.9, -5.0, 'back', { hat: k.night, brim: true }],
       [-13.1, -5.1, 'back', { scarf: k.terra, style: 5, hair: c.hair4 }], [-14.3, -4.8, 'back', { bag: k.teal, dress: true, style: 1 }],
       [10.5, 6.5, 'side', { hat: k.ochre, book: true }, -1], [-19.6, 6.4, 'side', { scarf: k.ochre, bag: k.terra }, 1],
       [-26.6, 4.6, 'side', { dress: true, style: 2 }, 1], [-25.4, 4.9, 'side', { hat: k.teal, brim: true, beard: true }, -1],
       [25.6, -5.6, 'front', { scarf: k.cream, book: true, glasses: true }], [-22.4, -6.3, 'back', { small: true, hat: k.ochre, pom: true }], [-21.5, -6.4, 'back', { style: 2, pack: k.terra }],
-    ] as [number, number, Person['view'], Look, number?][]).forEach(([x, z, view, p, face], i) => { const s = this.card(person({ ...dress(p, i), view }, k, 100 + i), W, H, x, 0, z); if (face === -1) s.mesh.scale.x = -1; this.solids.push([x, z, 0.3]); });
+    ] as [number, number, Person['view'], Look, number?][]).forEach(([x, z, view, p, face], i) => { const s = this.card(person({ ...dress(p, i), view }, k, 100 + i), W, H, x, 0, z); if (face === -1) s.mesh.scale.x = -1; this.pop(s.mesh, x, 'fold'); this.solids.push([x, z, 0.3]); });
     // resting on the benches
-    ([[13.9, { book: true, glasses: true }], [-4.9, { hat: k.terra, beard: true, style: 5, hair: c.hair4 }], [-3.9, { small: true, style: 4 }], [-22.9, { scarf: k.ochre, dress: true, style: 3 }], [5.0, { dress: true, style: 2, bag: k.night }]] as [number, Look][]).forEach(([x, p], i) => this.card(person({ ...dress(p, 3 + i), view: 'sit' }, k, 130 + i), W, H, x, 0, 5.62));
+    ([[13.9, { book: true, glasses: true }], [-4.9, { hat: k.terra, beard: true, style: 5, hair: c.hair4 }], [-3.9, { small: true, style: 4 }], [-22.9, { scarf: k.ochre, dress: true, style: 3 }], [5.0, { dress: true, style: 2, bag: k.night }]] as [number, Look][]).forEach(([x, p], i) => this.pop(this.card(person({ ...dress(p, 3 + i), view: 'sit' }, k, 130 + i), W, H, x, 0, 5.62).mesh, x, 'fold'));
     // strolling: along the gallery behind the arches, and down the hall
     ([[-10.0, -27, 27, 0.9, { hat: k.ochre, pack: k.terra }], [-10.3, -27, 27, 0.7, { dress: true, bag: k.cream, style: 2 }], [-9.8, -27, 27, 1.05, { scarf: k.terra, beard: true }], [-10.1, -27, 27, 0.8, { small: true, balloon: k.ochre, style: 4 }], [3.9, -24, 22, 0.85, { bag: k.ochre, style: 3 }], [1.6, -25, 20, 0.7, { hat: k.night, brim: true, scarf: k.rose }]] as [number, number, number, number, Look][]).forEach(([z, lo, hi, sp, p], i) => {
       const look = dress(p, 1 + i * 2), steps = ([1, 2] as const).map((stride) => { const t = new THREE.CanvasTexture(person({ ...look, view: 'side', stride }, k, 150 + i)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
@@ -529,8 +742,8 @@ export class World {
     on(window, 'keydown', (e: KeyboardEvent) => {
       if (this.openI !== null || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = KEYS[e.key];
-      if (k) { this.keys.add(k); this.target = null; this.goal = null; e.preventDefault(); }
-      else if ((e.key === 'Enter' || e.key === ' ') && this.nearI !== null && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) { e.preventDefault(); this.open(this.nearI); }
+      if (k) { this.keys.add(k); this.target = null; this.goal = null; this.after = null; e.preventDefault(); }
+      else if ((e.key === 'Enter' || e.key === ' ') && (this.nearI !== null || this.puss.near) && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) { e.preventDefault(); if (this.nearI !== null) this.open(this.nearI); else this.pet(); }
     });
     on(window, 'keyup', (e: KeyboardEvent) => { const k = KEYS[e.key]; if (k) this.keys.delete(k); });
     on(window, 'blur', () => this.keys.clear());
@@ -539,11 +752,12 @@ export class World {
       if (this.openI !== null) return;
       const b = this.canvas.getBoundingClientRect();
       this.ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1), this.cam);
+      if (first) { const toy = this.ray.intersectObjects(this.toys, false)[0]; if (toy) { (toy.object.userData.tap as () => void)(); return; } }
       if (first) { const h = this.ray.intersectObjects(this.hits)[0]; if (h) { this.goTo(h.object.userData.i as number); return; } }
       const p = new THREE.Vector3();
       if (!this.ray.ray.intersectPlane(this.floorPlane, p)) return;
       p.x = Math.max(-HALF_X + 1, Math.min(HALF_X - 1, p.x)); p.z = Math.max(-HALF_Z + 0.9, Math.min(HALF_Z - 0.7, p.z));
-      this.walkTo(p); this.goal = null; this.marker.position.set(p.x, 0.03, p.z); (this.marker.material as THREE.Material).opacity = 0.9;
+      this.walkTo(p); this.goal = null; this.after = null; this.marker.position.set(p.x, 0.03, p.z); (this.marker.material as THREE.Material).opacity = 0.9;
     };
     on(this.canvas, 'pointerdown', (e: PointerEvent) => { this.down = true; this.canvas.setPointerCapture(e.pointerId); aim(e, true); });
     on(this.canvas, 'pointermove', (e: PointerEvent) => { if (this.down && this.goal === null) aim(e, false); });
@@ -555,7 +769,7 @@ export class World {
   goTo(i: number) {
     if (this.openI !== null) return;
     const spot = new THREE.Vector3(EX_X[i], 0, SPOT_Z);
-    this.goal = i; this.armed = true; this.keys.clear();
+    this.goal = i; this.armed = true; this.keys.clear(); this.after = null;
     if (!this.hasMoved) { this.hasMoved = true; this.ev.moved(); }
     if (this.reduce) { this.pos.copy(spot); this.heading = Math.PI; this.target = spot; this.path = []; } else this.walkTo(spot);
   }
@@ -630,6 +844,7 @@ export class World {
     this.cam.updateProjectionMatrix();
     this.r.setPixelRatio(Math.min(window.devicePixelRatio, 1.75, Math.sqrt(this.budget / (w * h))));
     this.r.setSize(w, h, false);
+    if (this.rt) { const pr = this.r.getPixelRatio(); this.rt.setSize(Math.round(w * pr), Math.round(h * pr)); this.lens.uniforms.px.value.set(1 / (w * pr), 1 / (h * pr)); }
     this.dirty = true;
   }
 
@@ -644,8 +859,9 @@ export class World {
     if (resting && !this.dirty) { const b = this.rect(); if (`${b?.cx},${b?.cy},${b?.w},${b?.h}` === this.laid) return; }
     this.dirty = false;
     // a machine that stays under 38 frames a second draws fewer pixels
-    if (++this.count > 30) { if (raw > 26) this.slow++; if (this.count === 70) { if (this.slow > 30 && this.budget > 0.9e6) { this.budget *= 0.72; this.resize(); } this.count = 30; this.slow = 0; } }
-    if (this.openI === null) this.step(dt);
+    if (++this.count > 30) { if (raw > 26) this.slow++; if (this.count === 70) { if (this.slow > 30 && this.budget > 0.9e6) { this.budget *= 0.72; this.resize(); } else if (this.slow > 30 && this.rt) { this.rt.dispose(); this.rt = null; } this.count = 30; this.slow = 0; } }
+    if (this.openI === null) { this.step(dt); this.play(dt, t); }
+    const rising = this.unfold(dt);
     this.animateVisitor(dt);
     for (const f of this.anim) f(t);
     this.setClock();
@@ -674,8 +890,13 @@ export class World {
     this.rings.forEach((r, i) => (r.material as THREE.MeshBasicMaterial).color.set(i === this.nearI ? this.c.cobalt : this.c.c500));
     const mm = this.marker.material as THREE.Material; if (mm.opacity > 0) mm.opacity = Math.max(0, mm.opacity - dt * (this.target ? 0.4 : 3));
     // shadows are redrawn every frame only while something large moves
-    if (this.vel.lengthSq() > 0.002 || this.openI !== null || this.count % 3 === 0) this.r.shadowMap.needsUpdate = true;
-    this.r.render(this.scene, this.cam);
+    if (this.vel.lengthSq() > 0.002 || this.openI !== null || rising || this.count % 3 === 0) this.r.shadowMap.needsUpdate = true;
+    if (!this.rt) { this.r.render(this.scene, this.cam); return; }
+    // through the lens: sharp where the visitor stands, soft towards the top and bottom of the picture; all sharp when a book is open
+    const at = new THREE.Vector3(this.pos.x, 1.2, this.pos.z).project(this.cam), h = this.canvas.clientHeight || 900;
+    this.lens.uniforms.f.value.set(at.y * 0.5 + 0.5, 0.32 + 0.8 * ease(this.o), 3.2 * this.r.getPixelRatio() * (h / 900));
+    this.r.setRenderTarget(this.rt); this.r.render(this.scene, this.cam);
+    this.r.setRenderTarget(null); this.r.render(this.lensScene, this.lensCam);
   };
 
   /** lift the open book off its lectern and lay it exactly under the page's two pages */
@@ -704,7 +925,7 @@ export class World {
     } else if (this.target) {
       want.subVectors(this.target, this.pos); want.y = 0;
       if (this.path.length && want.length() < 0.45) { this.target = this.path.shift()!; want.subVectors(this.target, this.pos); want.y = 0; }
-      if (want.length() < Math.max(0.15, Math.hypot(this.vel.x, this.vel.z) * dt * 1.5)) { this.pos.x = this.target.x; this.pos.z = this.target.z; this.vel.set(0, 0, 0); this.target = null; want.set(0, 0, 0); if (this.goal !== null) { const g = this.goal; this.goal = null; this.heading = Math.PI; this.open(g); return; } }
+      if (want.length() < Math.max(0.15, Math.hypot(this.vel.x, this.vel.z) * dt * 1.5)) { this.pos.x = this.target.x; this.pos.z = this.target.z; this.vel.set(0, 0, 0); this.target = null; want.set(0, 0, 0); if (this.after) { const f = this.after; this.after = null; f(); } if (this.goal !== null) { const g = this.goal; this.goal = null; this.heading = Math.PI; this.open(g); return; } }
     }
     const moving = want.lengthSq() > 0;
     if (moving) {
@@ -752,6 +973,7 @@ export class World {
       const mat = mesh.material as (THREE.Material & { map?: THREE.Texture }) | undefined;
       if (mat && !Array.isArray(mat)) { mat.map?.dispose(); mat.dispose(); }
     });
+    this.rt?.dispose();
     this.r.dispose();
     this.r.forceContextLoss();
   }

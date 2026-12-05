@@ -1,7 +1,7 @@
 /* What the hall is decorated with, drawn as printed card: visitors, paintings, trees and banners.
    Each is drawn once on a canvas, then given the pale edge a blade leaves when card is cut. */
 
-export type Ink = Record<'cream' | 'kraft' | 'bark' | 'terra' | 'ochre' | 'sage' | 'teal' | 'rose' | 'night' | 'ink', string>;
+export type Ink = Record<'zinc' | 'cream' | 'kraft' | 'bark' | 'terra' | 'ochre' | 'sage' | 'teal' | 'rose' | 'night' | 'ink', string>;
 
 export const rng = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
@@ -18,14 +18,15 @@ function fleck(g: G, w: number, h: number, rnd: () => number, n = (w * h) / 26) 
   g.restore();
 }
 
-/** draw a shape, then leave the pale rim of cut card around it */
-export function cut(w: number, h: number, seed: number, draw: (g: G, rnd: () => number) => void, edge = 4) {
+/** draw a shape, then print a thin line round it and leave the pale rim of cut card */
+export function cut(w: number, h: number, seed: number, draw: (g: G, rnd: () => number) => void, edge = 4, line = '') {
   const a = sheet(w, h), ga = a.getContext('2d')!, rnd = rng(seed);
   draw(ga, rnd); fleck(ga, w, h, rnd);
+  const ring = (r: number, col: string) => { const t = sheet(w, h), q = t.getContext('2d')!; for (let k = 0; k < 16; k++) q.drawImage(a, Math.cos((k / 16) * TAU) * r, Math.sin((k / 16) * TAU) * r); q.globalCompositeOperation = 'source-in'; q.fillStyle = col; q.fillRect(0, 0, w, h); return t; };
   const out = sheet(w, h), g = out.getContext('2d')!;
-  for (let k = 0; k < 16; k++) g.drawImage(a, Math.cos((k / 16) * TAU) * edge, Math.sin((k / 16) * TAU) * edge);
-  g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fbf5e6'; g.fillRect(0, 0, w, h);
-  g.globalCompositeOperation = 'source-over'; g.drawImage(a, 0, 0);
+  g.drawImage(ring(edge + (line ? 1.5 : 0), '#fbf5e6'), 0, 0);
+  if (line) g.drawImage(ring(1.5, line), 0, 0);
+  g.drawImage(a, 0, 0);
   return out;
 }
 
@@ -33,7 +34,7 @@ export type Person = {
   view: 'back' | 'side' | 'front' | 'sit'; coat: string; legs: string; skin: string; hair: string;
   style?: number;            // 0 cropped, 1 bob, 2 long, 3 bun, 4 curls, 5 thin on top
   stride?: 0 | 1 | 2;        // standing, or one of the two steps of a walk
-  hat?: string; brim?: boolean; pom?: boolean; scarf?: string; bag?: string; pack?: string; balloon?: string; book?: boolean;
+  hat?: string; brim?: boolean; pom?: boolean; scarf?: string; bag?: string; pack?: string; balloon?: string; hold?: boolean; book?: boolean;
   small?: boolean; dress?: boolean; belt?: boolean; print?: 'stripe' | 'dot' | 'check'; glasses?: boolean; beard?: boolean;
 };
 
@@ -78,7 +79,7 @@ export function person(p: Person, k: Ink, seed: number) {
     };
     const swing = st === 1 ? 0.42 : st === 2 ? -0.42 : 0.06;
     if (p.pack && side) { g.fillStyle = p.pack; g.beginPath(); g.roundRect(-34, -204, 22, 56, 9); g.fill(); shade(() => g.fillRect(-34, -172, 22, 4), 0.2); }
-    if (side) arm(-1, swing, true); else { arm(-28, 0.1, false); arm(28, p.balloon ? -0.62 : -0.1, false); }
+    if (side) arm(-1, swing, true); else { arm(-28, 0.1, false); arm(28, p.balloon || p.hold ? -0.62 : -0.1, false); }
 
     /* the coat: shoulders, a waist, a hem; then what is sewn on it */
     const n = side ? 0.68 : 1, hemY = p.dress ? -62 : sit ? -100 : -82, hemW = (p.dress ? 43 : sit ? 27 : 32) * n, sh = 28 * n, wa = (p.dress ? 21 : 25) * n, fw = side ? 5 : 0;
@@ -167,7 +168,7 @@ export function person(p: Person, k: Ink, seed: number) {
       g.fillStyle = p.balloon; g.beginPath(); g.ellipse(74, -334, 30, 37, 0, 0, TAU); g.fill(); poly([74, -299, 68, -290, 80, -290]);
       g.fillStyle = 'rgba(255,255,255,0.4)'; g.beginPath(); g.ellipse(63, -349, 7, 12, 0.3, 0, TAU); g.fill();
     }
-  }, 4);
+  }, 4, k.bark);
 }
 
 /** a painting; the ten are all different. Returns the canvas and whether it hangs upright. */
@@ -241,7 +242,7 @@ export function tree(k: Ink, seed: number, autumn: boolean) {
     g.strokeStyle = k.bark; g.lineWidth = 5; g.lineCap = 'round';
     for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(120, 200); g.lineTo(120, 60); g.moveTo(120, 170); g.lineTo(120 + sx * 44, 128); g.moveTo(120, 128); g.lineTo(120 + sx * 34, 84); g.stroke(); }
     for (let i = 0; i < 46; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 86, x = Math.abs(Math.cos(a)) * d, y = 106 + Math.sin(a) * d * 0.95, t = r() * 3; g.fillStyle = r() < 0.22 ? k.cream : deep; for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(120 + sx * x, y, 9, 4.5, sx * t, 0, TAU); g.fill(); } }
-  }, 5);
+  }, 5, k.bark);
 }
 
 /** a hanging banner with a swallow tail; the mark on it is one of four */
@@ -250,10 +251,142 @@ export function banner(col: string, k: Ink, mark: number, seed: number) {
     g.fillStyle = col; g.beginPath(); g.moveTo(8, 6); g.lineTo(102, 6); g.lineTo(102, 322); g.lineTo(55, 284); g.lineTo(8, 322); g.fill();
     g.strokeStyle = g.fillStyle = k.cream; g.lineWidth = 3; g.strokeRect(18, 16, 74, 250);
     g.lineWidth = 6; g.lineCap = 'round';
-    if (mark === 0) { disc(g, 55, 96, 22); g.beginPath(); g.arc(55, 96, 32, 0, TAU); g.stroke(); }
-    else if (mark === 1) for (let i = 0; i < 3; i++) { g.beginPath(); for (let x = 30; x <= 80; x += 2) { const y = 72 + i * 24 + 7 * Math.sin((x - 30) * 0.25); if (x === 30) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke(); }
-    else if (mark === 2) { g.beginPath(); g.moveTo(55, 62); g.lineTo(82, 96); g.lineTo(55, 130); g.lineTo(28, 96); g.closePath(); g.fill(); }
-    else for (let i = 0; i < 4; i++) g.fillRect(32 + i * 13, 128 - (i + 1) * 15, 8, (i + 1) * 15);
+    if (mark === 0) for (let i = 0; i < 3; i++) { g.beginPath(); for (let x = 30; x <= 80; x += 2) { const y = 72 + i * 24 + 7 * Math.sin((x - 30) * (0.16 + i * 0.1)); if (x === 30) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke(); } // a sound, wave by wave
+    else if (mark === 1) { g.lineWidth = 3; const P = [[36, 70], [76, 82], [54, 104], [34, 132], [78, 128]]; for (const [i, j] of [[0, 2], [1, 2], [2, 3], [2, 4], [0, 1]]) { g.beginPath(); g.moveTo(P[i][0], P[i][1]); g.lineTo(P[j][0], P[j][1]); g.stroke(); } P.forEach(([x, y], i) => disc(g, x, y, i === 2 ? 11 : 6.5)); } // pages and their links
+    else if (mark === 2) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { g.globalAlpha = 1 - 0.28 * Math.max(i, j); g.fillRect(31 + i * 17, 70 + j * 17, 14, 14); g.globalAlpha = 1; } // a picture, most of it in a few squares
+    else if (mark === 3) { g.lineWidth = 4; for (const q of [1, 0.62]) { g.beginPath(); g.ellipse(55, 100, 30 * q, 17 * q, -0.5, 0, TAU); g.stroke(); } disc(g, 55, 100, 5.5); } // where it probably is
+    else { g.lineWidth = 5; g.beginPath(); for (let x = 28; x <= 82; x += 2) { const y = 76 + 0.07 * (x - 60) * (x - 60); if (x === 28) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke(); disc(g, 42, 86, 7); } // downhill to the bottom
     g.fillRect(34, 170, 42, 5); g.fillRect(34, 186, 42, 5);
   }, 3);
+}
+
+const stroke = (g: G, pts: number[], w: number, col: string) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.stroke(); };
+const shape = (g: G, pts: number[]) => { g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.closePath(); g.fill(); };
+const DARK = 'rgba(20,14,10,0.26)';
+
+/** the museum cat, 200 × 160, facing right: sitting, purring, or one of two steps of a walk */
+export function cat(pose: 'sit' | 'happy' | 'walk1' | 'walk2', k: Ink) {
+  return cut(200, 160, 5, (g) => {
+    const fur = k.zinc, walk = pose === 'walk1' || pose === 'walk2';
+    const head = (x: number, y: number, r: number) => {
+      g.fillStyle = fur; shape(g, [x - r * 0.86, y - r * 0.42, x - r * 0.66, y - r * 1.5, x - r * 0.1, y - r * 0.84]); shape(g, [x + r * 0.1, y - r * 0.84, x + r * 0.66, y - r * 1.5, x + r * 0.86, y - r * 0.42]);
+      g.fillStyle = k.rose; shape(g, [x - r * 0.68, y - r * 0.62, x - r * 0.6, y - r * 1.2, x - r * 0.3, y - r * 0.82]); shape(g, [x + r * 0.3, y - r * 0.82, x + r * 0.6, y - r * 1.2, x + r * 0.68, y - r * 0.62]);
+      g.fillStyle = fur; disc(g, x, y, r, r * 0.9);
+      for (const d of [-0.28, 0, 0.28]) stroke(g, [x + d * r, y - r * 0.82, x + d * r * 0.8, y - r * 0.5], 2.4, DARK);
+      g.fillStyle = k.cream; disc(g, x, y + r * 0.36, r * 0.46, r * 0.34);
+      if (pose === 'happy') { g.strokeStyle = k.ink; g.lineWidth = 2.4; g.lineCap = 'round'; for (const sx of [-1, 1]) { g.beginPath(); g.arc(x + sx * r * 0.42, y - r * 0.02, r * 0.2, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); } g.fillStyle = k.rose; g.globalAlpha = 0.7; disc(g, x - r * 0.62, y + r * 0.28, r * 0.17); disc(g, x + r * 0.62, y + r * 0.28, r * 0.17); g.globalAlpha = 1; }
+      else for (const sx of [-1, 1]) { g.fillStyle = k.ochre; disc(g, x + sx * r * 0.42, y - r * 0.06, r * 0.2, r * 0.24); g.fillStyle = k.ink; disc(g, x + sx * r * 0.42, y - r * 0.06, r * 0.07, r * 0.2); }
+      g.fillStyle = k.rose; shape(g, [x - r * 0.1, y + r * 0.2, x + r * 0.1, y + r * 0.2, x, y + r * 0.33]);
+      stroke(g, [x, y + r * 0.33, x - r * 0.12, y + r * 0.47], 1.6, k.ink); stroke(g, [x, y + r * 0.33, x + r * 0.12, y + r * 0.47], 1.6, k.ink);
+      for (const sx of [-1, 1]) for (const dy of [-0.06, 0.1]) stroke(g, [x + sx * r * 0.5, y + r * (0.36 + dy), x + sx * r * 1.25, y + r * (0.3 + dy * 2.4)], 1.2, k.cream);
+    };
+    g.fillStyle = fur;
+    if (walk) {
+      const a = pose === 'walk1' ? 1 : -1;
+      stroke(g, [46, 86, 22, 74, 20, 40, 30, 30], 10, fur);
+      ([[60, a], [76, -a], [122, -a], [138, a]] as const).forEach(([x, d], i) => { g.save(); g.translate(x, 100); g.rotate(d * 0.36); g.fillStyle = fur; pill(g, -5.5, 0, 11, 42, 5); if (i % 2) { g.fillStyle = DARK; pill(g, -5.5, 0, 11, 42, 5); } g.fillStyle = k.cream; pill(g, -5.5, 34, 11, 8, 4); g.restore(); });
+      g.fillStyle = fur; disc(g, 98, 90, 54, 24);
+      for (const x of [70, 86, 102, 118]) stroke(g, [x, 68, x - 4, 82], 3, DARK);
+      head(150, 70, 24);
+    } else {
+      stroke(g, [66, 142, 30, 150, 22, 122, 36, 108], 11, fur);
+      disc(g, 84, 116, 40, 36); disc(g, 110, 98, 26, 44);
+      for (const x of [66, 80, 94]) stroke(g, [x, 86, x - 5, 104], 3, DARK);
+      g.fillStyle = k.cream; disc(g, 114, 98, 11, 20);
+      g.fillStyle = fur; pill(g, 104, 112, 12, 42, 6); pill(g, 119, 112, 12, 42, 6);
+      g.fillStyle = k.cream; pill(g, 104, 146, 12, 8, 4); pill(g, 119, 146, 12, 8, 4);
+      head(118, 54, 27);
+    }
+  }, 3, k.bark);
+}
+
+/** a pigeon, 120 × 90, facing right: standing, or wings up, or wings down */
+export function pigeon(pose: 'stand' | 'up' | 'down', k: Ink) {
+  return cut(120, 90, 9, (g) => {
+    if (pose === 'stand') { stroke(g, [56, 64, 54, 80], 2.4, k.terra); stroke(g, [66, 64, 68, 80], 2.4, k.terra); }
+    g.fillStyle = k.zinc; shape(g, [28, 54, 6, 62, 30, 44]); disc(g, 58, 50, 30, 17); disc(g, 88, 36, 12);
+    g.fillStyle = k.teal; disc(g, 82, 46, 9, 7);
+    g.fillStyle = k.night;
+    if (pose === 'stand') { g.beginPath(); g.ellipse(50, 50, 22, 10, 0.2, 0, TAU); g.fill(); }
+    else if (pose === 'up') shape(g, [40, 44, 34, 4, 72, 42]); else shape(g, [40, 52, 30, 88, 72, 54]);
+    g.fillStyle = k.ochre; shape(g, [98, 33, 110, 37, 98, 41]);
+    g.fillStyle = k.ink; disc(g, 91, 33, 2.2);
+  }, 3, k.bark);
+}
+
+export const heart = (col: string) => cut(64, 64, 2, (g) => { g.fillStyle = col; g.beginPath(); g.moveTo(32, 56); g.bezierCurveTo(2, 34, 8, 8, 32, 22); g.bezierCurveTo(56, 8, 62, 34, 32, 56); g.fill(); }, 3);
+
+export const balloon = (col: string, k: Ink) => cut(90, 120, 3, (g) => { g.fillStyle = col; disc(g, 45, 52, 34, 42); shape(g, [45, 92, 38, 104, 52, 104]); g.fillStyle = 'rgba(255,255,255,0.4)'; g.beginPath(); g.ellipse(32, 36, 8, 14, 0.3, 0, TAU); g.fill(); }, 3, k.bark);
+
+/** a toy sailing boat for the basin */
+export const boat = (sail: string, k: Ink) => cut(120, 120, 4, (g) => {
+  stroke(g, [60, 12, 60, 92], 3, k.bark);
+  g.fillStyle = sail; shape(g, [64, 16, 64, 84, 108, 84]); g.fillStyle = k.cream; shape(g, [56, 26, 56, 84, 22, 84]);
+  g.fillStyle = k.bark; shape(g, [14, 90, 106, 90, 92, 110, 28, 110]); g.fillStyle = k.cream; g.fillRect(22, 95, 76, 3);
+}, 3, k.bark);
+
+/** a park chair, the kind anyone may carry to the water's edge */
+export const chair = (k: Ink, col: string) => cut(90, 110, 6, (g) => {
+  for (const x of [22, 34, 46, 58]) stroke(g, [x, 12, x + 2, 52], 5, col);
+  stroke(g, [18, 10, 62, 10], 5, col); stroke(g, [16, 56, 74, 56], 7, col); stroke(g, [74, 56, 80, 62], 6, col);
+  stroke(g, [20, 58, 14, 102], 4.5, col); stroke(g, [72, 60, 80, 102], 4.5, col); stroke(g, [50, 58, 48, 96], 4, col);
+}, 3, k.bark);
+
+/** the front of a Paris building, 512 square: a shop floor, four floors of tall windows, two with a long balcony */
+export function facade(style: number, k: Ink, wall: string) {
+  const c = sheet(512, 512), g = c.getContext('2d')!, r = rng(60 + style), bays = style === 1 ? 6 : 5, bw = 512 / bays;
+  g.fillStyle = wall; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = 'rgba(90,60,30,0.07)'; for (let y = 0; y < 400; y += 16) g.fillRect(0, y, 512, 1.5);     // courses of stone
+  for (let f = 0; f < 4; f++) {
+    const y0 = 22 + f * 94, tall = f === 0 || f === 3;
+    for (let b = 0; b < bays; b++) {
+      const x = b * bw + bw / 2, ww = bw * 0.44, wh = 66;
+      g.fillStyle = k.cream; g.fillRect(x - ww / 2 - 5, y0 - 5, ww + 10, wh + 9);
+      g.fillStyle = r() < 0.22 ? k.ochre : k.night; g.globalAlpha = 0.86; g.fillRect(x - ww / 2, y0, ww, wh); g.globalAlpha = 1;
+      g.fillStyle = k.cream; g.fillRect(x - 1.5, y0, 3, wh); g.fillRect(x - ww / 2, y0 + wh * 0.36, ww, 2.5);
+      if (r() < 0.3) { g.fillStyle = [k.terra, k.sage, k.zinc][Math.floor(r() * 3)]; g.fillRect(x - ww / 2 - 12, y0, 11, wh); g.fillRect(x + ww / 2 + 1, y0, 11, wh); } // shutters
+      if (!tall) { g.strokeStyle = k.ink; g.lineWidth = 2; g.strokeRect(x - ww / 2 - 3, y0 + wh - 20, ww + 6, 20); for (let q = -ww / 2; q <= ww / 2; q += 7) { g.beginPath(); g.moveTo(x + q, y0 + wh - 20); g.lineTo(x + q, y0 + wh); g.stroke(); } }
+    }
+    if (tall) { // the long balcony
+      g.fillStyle = k.kraft; g.fillRect(0, y0 + 68, 512, 7);
+      g.strokeStyle = k.ink; g.lineWidth = 2; g.beginPath(); g.moveTo(0, y0 + 44); g.lineTo(512, y0 + 44); for (let x = 4; x < 512; x += 8) { g.moveTo(x, y0 + 44); g.lineTo(x, y0 + 68); } g.stroke();
+    } else { g.fillStyle = 'rgba(90,60,30,0.16)'; g.fillRect(0, y0 + 78, 512, 3); }
+  }
+  // the shops
+  g.fillStyle = k.kraft; g.fillRect(0, 398, 512, 8);
+  const shops = style === 2 ? 2 : 3, sw = 512 / shops;
+  for (let i = 0; i < shops; i++) {
+    const x = i * sw, col = [k.terra, k.teal, k.ochre, k.sage, k.night][(i + style * 2) % 5];
+    g.fillStyle = col; g.fillRect(x + 8, 408, sw - 16, 104);
+    g.fillStyle = k.night; g.globalAlpha = 0.8; g.fillRect(x + 20, 440, sw - 40, 60); g.globalAlpha = 1;
+    g.fillStyle = k.cream; g.fillRect(x + 22, 414, sw - 44, 14); g.fillRect(x + sw / 2 - 1.5, 440, 3, 60);
+    for (let q = 0; q < 7; q++) { g.fillStyle = q % 2 ? k.cream : col; shape(g, [x + 14 + (q * (sw - 28)) / 7, 432, x + 14 + ((q + 1) * (sw - 28)) / 7, 432, x + 10 + ((q + 1) * (sw - 20)) / 7, 452, x + 10 + (q * (sw - 20)) / 7, 452]); }
+  }
+  fleck(g, 512, 512, r, 9000);
+  return c;
+}
+
+/** one side of a zinc roof: three dormer windows */
+export function roof(k: Ink) {
+  const c = sheet(256, 96), g = c.getContext('2d')!, r = rng(77);
+  g.fillStyle = k.zinc; g.fillRect(0, 0, 256, 96);
+  g.fillStyle = 'rgba(20,14,10,0.1)'; for (let x = 0; x < 256; x += 18) g.fillRect(x, 0, 1.5, 96);
+  for (const x of [44, 128, 212]) { g.fillStyle = k.cream; g.beginPath(); g.roundRect(x - 17, 30, 34, 50, [14, 14, 0, 0]); g.fill(); g.fillStyle = k.night; g.beginPath(); g.roundRect(x - 11, 38, 22, 42, [9, 9, 0, 0]); g.fill(); g.fillStyle = k.cream; g.fillRect(x - 1, 38, 2, 42); }
+  fleck(g, 256, 96, r, 900);
+  return c;
+}
+
+/** a paper scroll with one line of mathematics on it; `^` raises what follows up to the next space */
+export function scroll(text: string, k: Ink) {
+  const c = sheet(760, 200), g = c.getContext('2d')!, r = rng(text.length);
+  g.fillStyle = k.cream; g.fillRect(0, 0, 760, 200);
+  g.fillStyle = k.terra; g.fillRect(0, 0, 760, 14); g.fillRect(0, 186, 760, 14);
+  const parts = text.split(/(\^\S+)/).filter(Boolean).map((t) => (t[0] === '^' ? { t: t.slice(1), up: true } : { t, up: false }));
+  const font = (up: boolean) => `italic 600 ${up ? 70 : 116}px "KaTeX_Main", "Cambria Math", Georgia, "Times New Roman", serif`;
+  let wd = 0; for (const q of parts) { g.font = font(q.up); wd += g.measureText(q.t).width; }
+  const fit = Math.min(1, 690 / wd); g.translate(380, 110); g.scale(fit, fit); g.translate(-380, -110); // a long line is set smaller, never cut
+  let x = 380 - wd / 2; g.fillStyle = k.ink; g.textBaseline = 'alphabetic';
+  for (const q of parts) { g.font = font(q.up); g.fillText(q.t, x, q.up ? 88 : 140); x += g.measureText(q.t).width; }
+  g.setTransform(1, 0, 0, 1, 0, 0); fleck(g, 760, 200, r, 5000);
+  return c;
 }

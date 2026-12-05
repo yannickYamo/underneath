@@ -210,3 +210,10 @@ footer { padding: var(--space-6) 0 var(--space-8); color: var(--text-quiet); fon
 
 /* shown while the museum's own code arrives */
 .wait { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; font: var(--step--1) var(--font-mono); color: var(--text-quiet); }
+
+/* the sheet that turns over the hall when the page is chosen */
+.leaf { position: fixed; inset: 0; z-index: 200; background: linear-gradient(90deg, rgba(22, 23, 26, 0.14), transparent 9%), var(--ground); transform-origin: 100% 50%; box-shadow: -40px 0 80px rgba(22, 23, 26, 0.22); pointer-events: none; }
+.leaf.in { animation: leaf-in 620ms cubic-bezier(0.3, 0.7, 0.2, 1) both; }
+.leaf.out { animation: leaf-out 520ms ease both; }
+@keyframes leaf-in { from { transform: perspective(2200px) rotateY(-96deg); } 70% { box-shadow: -40px 0 80px rgba(22, 23, 26, 0.22); } to { transform: perspective(2200px) rotateY(0); box-shadow: 0 0 0 transparent; } }
+@keyframes leaf-out { from { opacity: 1; } to { opacity: 0; } }

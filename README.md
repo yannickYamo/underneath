@@ -8,7 +8,7 @@
 
 ## A museum you walk through
 
-The site opens in a hall of iron and glass, made of paper: printed card walls, paintings in the gallery, bunting under the roof, and cut-out visitors strolling past. You walk one of them through it with the arrow keys, or by pressing on the floor. Each of the five machines is a book on a lectern. Stop in front of one and the book lifts, turns to you and opens: the machine is on the left page, its steps on the right, and everything on both pages can be moved.
+The site opens in a hall of iron and glass, made of paper: printed card walls, paintings in the gallery, bunting under the roof, and cut-out visitors strolling past. Round it, printed fainter on the same page, are a formal garden with a basin of toy boats, a street, and a row of Paris buildings; everything folds up off the page as you come level with it. There is a cat to stroke (it will follow you), pigeons that scatter, and a balloon that gets away if you tap it. You walk one of the visitors through the hall with the arrow keys, or by pressing on the floor. Each of the five machines is a book on a lectern. Stop in front of one and the book lifts, turns to you and opens: the machine is on the left page, its steps on the right, and everything on both pages can be moved.
 
 ![A book open in the hall: the machine on the left page, its steps on the right](docs/museum-book.png)
 

@@ -7,17 +7,11 @@
 .museum-top, .museum-rail { transition: opacity 300ms ease; }
 .museum-top[inert], .museum-rail[inert] { opacity: 0; }
 .museum-top { background: linear-gradient(color-mix(in srgb, var(--ground) 90%, transparent) 40%, transparent); padding-bottom: var(--space-6); }
-.museum-page { font-size: 14px; color: var(--text); text-underline-offset: 3px; padding: 10px 0; }
 
-.museum-intro { position: absolute; left: max(3vw, 16px); top: 76px; max-width: min(23rem, 78vw); padding: var(--space-4) var(--space-5) var(--space-5); background: var(--surface); border: 1px solid var(--text); pointer-events: none; transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out); }
-.museum-intro.gone { opacity: 0; transform: translateY(-8px); }
 .museum-top h1 { margin: 0; font: inherit; letter-spacing: normal; }
-.museum-intro .by-touch { display: none; }
-@media (pointer: coarse) { .museum-intro .by-key { display: none; } .museum-intro .by-touch { display: inline; } .book-x kbd { display: none; } }
-@media (min-width: 901px) { .museum-intro { left: auto; right: max(3vw, 16px); top: 84px; } }
+.museum-near .by-touch { display: none; }
+@media (pointer: coarse) { .museum-near .by-key { display: none; } .museum-near .by-touch { display: inline; } .book-x kbd { display: none; } }
 .museum-rail button:focus-visible { outline-offset: -2px; }
-.museum-intro h2 { font-size: clamp(28px, 2.6vw, 38px); line-height: 1.05; margin: 0 0 var(--space-3); }
-.museum-intro p { margin: 0; max-width: 34ch; font-size: 15px; line-height: 1.5; color: var(--text-quiet); }
 
 .museum-rail { position: absolute; inset: auto 0 0 0; padding: var(--space-7) max(3vw, 16px) var(--space-3); pointer-events: none; background: linear-gradient(transparent, color-mix(in srgb, var(--ground) 92%, transparent) 55%); }
 .museum-near { margin: 0 0 var(--space-2); min-height: 1.6em; font-size: 16px; color: var(--text); }
@@ -69,5 +63,20 @@
   .book .act > .wrap { padding: var(--space-4) var(--space-4) var(--space-6); }
   .book .scene, .book #rank .scene { max-height: max(230px, calc(var(--bh) - 96px)); }
   .museum-rail button { padding-right: var(--space-5); }
-  .museum-intro { top: 68px; }
 }
+
+/* the other way in: a paper tag with three loose leaves that keep turning over */
+.museum-page { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 16px 0 12px; background: var(--surface); color: var(--text); border: 1px solid var(--text); box-shadow: 4px 4px 0 var(--text); font-size: 15px; font-weight: 500; text-decoration: none; transform: rotate(-1.2deg); transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out); }
+.museum-page:hover { transform: rotate(0) translate(-2px, -2px); box-shadow: 6px 6px 0 var(--accent); }
+.museum-page:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--text); }
+.leaves { position: relative; width: 26px; height: 22px; perspective: 120px; flex: none; }
+.leaves::before { content: ""; position: absolute; inset: 0 0 0 50%; border: 1.5px solid var(--text); background: var(--raised); }
+.leaves::after { content: ""; position: absolute; inset: 0 50% 0 0; border: 1.5px solid var(--text); border-right: 0; background: var(--raised); }
+.leaves i { position: absolute; inset: 0 0 0 50%; z-index: 1; border: 1.5px solid var(--text); background: var(--raised); transform-origin: 0 50%; backface-visibility: visible; animation: leaf-turn 4.8s cubic-bezier(0.5, 0, 0.2, 1) infinite; }
+.leaves i:nth-child(1) { background: var(--accent); border-color: var(--accent-text); }
+.leaves i:nth-child(2) { animation-delay: 0.28s; }
+.leaves i:nth-child(3) { animation-delay: 0.56s; }
+@keyframes leaf-turn { 0%, 8% { transform: rotateY(0); } 30%, 62% { transform: rotateY(-180deg); } 84%, 100% { transform: rotateY(0); } }
+.museum-page:hover .leaves i { animation-duration: 1.5s; }
+@media (prefers-reduced-motion: reduce) { .leaves i { animation: none; } .leaves i:nth-child(1) { transform: rotateY(-40deg); } }
+@media (max-width: 900px) { .museum-page { font-size: 14px; padding: 0 12px 0 10px; box-shadow: 3px 3px 0 var(--text); } }

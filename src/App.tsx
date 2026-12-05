@@ -26,6 +26,13 @@ function Brand() {
 
 export default function App() {
   const [museum, setMuseum] = useState(inMuseum);
+  const [leaf, setLeaf] = useState<'in' | 'out' | null>(null);
+  // leaving the hall for the page: a sheet turns over the hall, and the page is what is printed on it
+  const toPage = (e: React.MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    e.preventDefault(); setLeaf('in');
+    setTimeout(() => { location.hash = '#page'; window.scrollTo(0, 0); setLeaf('out'); setTimeout(() => setLeaf(null), 520); }, 620);
+  };
   useEffect(() => {
     const f = () => setMuseum(inMuseum());
     window.addEventListener('hashchange', f);
@@ -33,7 +40,8 @@ export default function App() {
   }, []);
   // an address that names a machine opens the page at that machine
   useEffect(() => { if (!museum && location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView(); }, [museum]);
-  if (museum) return <Suspense fallback={<p className="wait">Opening the hall…</p>}><Museum acts={acts} brand={<Brand />} /></Suspense>;
+  const sheet = leaf && <div className={`leaf ${leaf}`} aria-hidden="true" />;
+  if (museum) return <><Suspense fallback={<p className="wait">Opening the hall…</p>}><Museum acts={acts} brand={<Brand />} onPage={toPage} /></Suspense>{sheet}</>;
   return (
     <>
       <nav className="nav" aria-label="Machines">
@@ -49,6 +57,7 @@ export default function App() {
           <Boundary key={i} name={MACHINES[i].title}><A /></Boundary>
         ))}
       </main>
+      {sheet}
     </>
   );
 }

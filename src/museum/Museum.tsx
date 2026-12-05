@@ -9,7 +9,7 @@ import '../styles/museum.css';
 const SHORT = ['The song', 'The rank', 'The photo', 'The track', 'The network'];
 
 /** The front door: a hall to walk through. Each of the five machines is a book on a lectern. */
-export default function Museum({ acts, brand }: { acts: ComponentType[]; brand: React.ReactNode }) {
+export default function Museum({ acts, brand, onPage }: { acts: ComponentType[]; brand: React.ReactNode; onPage: (e: React.MouseEvent) => void }) {
   const reduce = !!useReducedMotion();
   const canvas = useRef<HTMLCanvasElement>(null);
   const world = useRef<World | null>(null);
@@ -21,12 +21,13 @@ export default function Museum({ acts, brand }: { acts: ComponentType[]; brand: 
   const [leaving, setLeaving] = useState(false);
   const [shown, setShown] = useState(false);
   const [moved, setMoved] = useState(false);
+  const [hint, setHint] = useState<string | null>(null);
 
   useEffect(() => {
     const c: Palette = {
       ground: token('--concrete-100'), paper: token('--concrete-50'), bone: token('--bone-50'), c200: token('--concrete-200'), c300: token('--concrete-300'), c500: token('--concrete-500'),
       g500: token('--graphite-500'), g600: token('--graphite-600'), g700: token('--graphite-700'), g800: token('--graphite-800'), ink: token('--ink-900'), cobalt: token('--cobalt-500'), cobaltLight: token('--cobalt-300'),
-      cream: token('--paper-cream'), kraft: token('--paper-kraft'), bark: token('--paper-bark'), terra: token('--paper-terracotta'), ochre: token('--paper-ochre'), sage: token('--paper-sage'), teal: token('--paper-teal'), rose: token('--paper-rose'), night: token('--paper-night'),
+      cream: token('--paper-cream'), kraft: token('--paper-kraft'), bark: token('--paper-bark'), terra: token('--paper-terracotta'), ochre: token('--paper-ochre'), sage: token('--paper-sage'), teal: token('--paper-teal'), rose: token('--paper-rose'), night: token('--paper-night'), zinc: token('--paper-zinc'),
       skin1: token('--skin-1'), skin2: token('--skin-2'), skin3: token('--skin-3'), skin4: token('--skin-4'), hair1: token('--hair-1'), hair2: token('--hair-2'), hair3: token('--hair-3'), hair4: token('--hair-4'),
     };
     let w: World | null = null, dead = false;
@@ -38,6 +39,7 @@ export default function Museum({ acts, brand }: { acts: ComponentType[]; brand: 
         shown: () => setShown(true),
         closed: () => { setOpen(null); setLeaving(false); },
         moved: () => setMoved(true),
+        hint: setHint,
       }, () => { const b = book.current?.getBoundingClientRect(); return b && b.width ? { cx: b.left + b.width / 2, cy: b.top + b.height / 2, w: b.width, h: b.height } : null; }, reduce, SHORT); } catch { location.hash = '#page'; return; } // no 3D after all: the page has the same five machines
       world.current = w;
     };
@@ -72,14 +74,10 @@ export default function Museum({ acts, brand }: { acts: ComponentType[]; brand: 
       <canvas ref={canvas} className="museum-c" aria-label="A museum hall made of paper, seen from above, with paintings, banners and visitors. Five lecterns each hold a book; you walk between them." role="img" />
       <header className="museum-top" inert={busy}>
         <h1><a className="brand" href="#museum">{brand}Underneath</a></h1>
-        <a className="museum-page" href="#page">Read it as a page</a>
+        <a className="museum-page" href="#page" onClick={onPage}><span className="leaves" aria-hidden="true"><i /><i /><i /></span>Read it as a page</a>
       </header>
-      <div className={`museum-intro${moved || busy ? ' gone' : ''}`} aria-hidden={moved || busy}>
-        <h2>Five everyday machines, opened up.</h2>
-        <p><span className="by-key">Walk with the arrow keys, or press on the floor.</span><span className="by-touch">Press on the floor to walk.</span> Stop at a book and it opens.</p>
-      </div>
       <nav className="museum-rail" aria-label="The five books" inert={busy}>
-        <p className="museum-near" aria-live="polite">{near !== null && !busy ? <><b>{String(near + 1).padStart(2, '0')}</b> {MACHINES[near].title}<span> · stop here, or press Enter</span></> : ' '}</p>
+        <p className="museum-near" aria-live="polite">{busy ? ' ' : near !== null ? <><b>{String(near + 1).padStart(2, '0')}</b> {MACHINES[near].title}<span> · stop here, or press Enter</span></> : hint ? hint : !moved ? <><span className="by-key">Walk with the arrow keys, or press on the floor.</span><span className="by-touch">Press on the floor to walk.</span> Stop at a book and it opens.</> : ' '}</p>
         <ol>
           {MACHINES.map((m, i) => (
             <li key={m.id}><button type="button" aria-current={near === i} onClick={() => world.current?.goTo(i)}><span>{String(m.n).padStart(2, '0')}</span>{SHORT[i]}</button></li>
