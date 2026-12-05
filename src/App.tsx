@@ -1,3 +1,4 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Hero, MACHINES } from './ui/Hero';
 import { Boundary } from './ui/Boundary';
 import Song from './acts/Song';
@@ -7,6 +8,11 @@ import Track from './acts/Track';
 import Learn from './acts/Learn';
 
 const acts = [Song, Rank, Photo, Track, Learn];
+const Museum = lazy(() => import('./museum/Museum'));
+
+/* The museum is the front door; '#page' and the act anchors open the same five machines as one page. */
+const canDraw = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+const inMuseum = () => canDraw && (location.hash === '' || location.hash === '#' || location.hash === '#museum');
 
 function Brand() {
   return (
@@ -19,11 +25,19 @@ function Brand() {
 }
 
 export default function App() {
+  const [museum, setMuseum] = useState(inMuseum);
+  useEffect(() => {
+    const f = () => setMuseum(inMuseum());
+    window.addEventListener('hashchange', f);
+    return () => window.removeEventListener('hashchange', f);
+  }, []);
+  if (museum) return <Suspense fallback={null}><Museum acts={acts} brand={<Brand />} /></Suspense>;
   return (
     <>
       <nav className="nav" aria-label="Machines">
         <div className="wrap">
           <a className="brand" href="#top"><Brand />Underneath</a>
+          {canDraw && <a className="l" href="#museum">Walk the museum</a>}
           {MACHINES.map((m) => <a key={m.id} className="l" href={`#${m.id}`}>{String(m.n).padStart(2, '0')} {['The song', 'The rank', 'The photo', 'The track', 'The network'][m.n - 1]}</a>)}
         </div>
       </nav>

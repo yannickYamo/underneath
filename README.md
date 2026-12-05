@@ -4,7 +4,15 @@
 
 **[Open it →](https://yannickyamo.github.io/underneath/)**
 
-![The opening screen: five everyday machines, opened up](docs/hero.png)
+![The museum: an iron-and-glass hall with five books on lecterns and a visitor walking between them](docs/museum.png)
+
+## A museum you walk through
+
+The site opens in a hall of iron and glass. You walk a small visitor through it with the arrow keys, or by pressing on the floor. Each of the five machines is a book on a lectern. Stop in front of one and the book lifts, turns to you and opens: the machine is on the left page, its steps on the right, and everything on both pages can be moved.
+
+![A book open in the hall: the machine on the left page, its steps on the right](docs/museum-book.png)
+
+Prefer to scroll? **Read it as a page** in the top corner shows the same five machines one under the other.
 
 ## Why I built this
 
@@ -63,7 +71,7 @@ Plant examples of two kinds and watch a small network find the rule that separat
 Everything is computed in your browser: the spectrograms, the ranking, the decomposition, the filter and the network all run live on the page. There is no server and no key, so it works anywhere a static page does.
 
 - React and TypeScript, built with Vite
-- Its own small isometric SVG engine for the scenes
+- three.js for the museum hall, and its own small isometric SVG engine for the scenes inside the books
 - KaTeX for the equations
 - The maths of every machine is checked by tests against values worked by hand
 

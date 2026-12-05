@@ -1,0 +1,67 @@
+/* The museum: a hall drawn in the canvas, and the open book laid over it. */
+.museum { position: fixed; inset: 0; overflow: hidden; background: var(--ground); }
+.museum-c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
+
+.museum-top { position: absolute; inset: 0 0 auto 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) max(3vw, 16px); pointer-events: none; }
+.museum-top a { pointer-events: auto; }
+.museum-top, .museum-rail { transition: opacity 300ms ease; }
+.museum-top[inert], .museum-rail[inert] { opacity: 0; }
+.museum-top { background: linear-gradient(color-mix(in srgb, var(--ground) 90%, transparent) 40%, transparent); padding-bottom: var(--space-6); }
+.museum-page { font-size: 14px; color: var(--text); text-underline-offset: 3px; padding: 10px 0; }
+
+.museum-intro { position: absolute; left: max(3vw, 16px); top: 76px; max-width: min(23rem, 78vw); padding: var(--space-4) var(--space-5) var(--space-5); background: var(--surface); border: 1px solid var(--text); pointer-events: none; transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out); }
+.museum-intro.gone { opacity: 0; transform: translateY(-8px); }
+.museum-intro h1 { font-size: clamp(28px, 2.6vw, 38px); line-height: 1.05; margin: 0 0 var(--space-3); }
+.museum-intro p { margin: 0; max-width: 34ch; font-size: 15px; line-height: 1.5; color: var(--text-quiet); }
+
+.museum-rail { position: absolute; inset: auto 0 0 0; padding: var(--space-7) max(3vw, 16px) var(--space-3); pointer-events: none; background: linear-gradient(transparent, color-mix(in srgb, var(--ground) 92%, transparent) 55%); }
+.museum-near { margin: 0 0 var(--space-2); min-height: 1.6em; font-size: 16px; color: var(--text); }
+.museum-near b { font: 500 var(--step--1) var(--font-mono); color: var(--accent-text); margin-right: 6px; }
+.museum-near span { color: var(--text-quiet); }
+.museum-rail ol { list-style: none; display: flex; margin: 0; padding: 0; border-top: 1px solid var(--line-strong); pointer-events: auto; overflow-x: auto; }
+.museum-rail li { flex: 1 0 auto; }
+.museum-rail button { display: flex; align-items: baseline; gap: 10px; width: 100%; min-height: 48px; padding: 12px var(--space-4) 12px 0; background: none; border: 0; cursor: pointer; font-size: 15px; color: var(--text-quiet); white-space: nowrap; text-align: left; transition: color var(--dur-quick) ease; }
+.museum-rail button span { font: var(--step--1) var(--font-mono); }
+.museum-rail button:hover, .museum-rail button[aria-current="true"] { color: var(--text); }
+.museum-rail button[aria-current="true"] span { color: var(--accent-text); }
+.museum-rail button:active { transform: translateY(1px); }
+
+/* the open book: two pages lying on the boards the canvas draws beneath them */
+.book { --bh: min(100svh - 96px, 860px); position: absolute; left: 50%; top: 50%; width: min(100vw - 48px, 1320px); height: var(--bh); transform: translate(-50%, -50%); opacity: 0; pointer-events: none; transition: opacity 160ms ease; }
+.book.shown { opacity: 1; pointer-events: auto; transition-duration: 380ms; }
+.book-pages { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); scrollbar-width: thin; }
+/* the fold */
+.book::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 72px; transform: translateX(-50%); pointer-events: none; background: linear-gradient(90deg, transparent, rgba(22, 23, 26, 0.07) 46%, rgba(22, 23, 26, 0.16) 50%, rgba(22, 23, 26, 0.07) 54%, transparent); }
+.book-x { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 2; display: inline-flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 12px; background: var(--text); color: var(--ground); border: 0; border-radius: var(--radius); cursor: pointer; font-size: 14px; }
+.book-x kbd { font: 11px var(--font-mono); padding: 1px 5px; border: 1px solid color-mix(in srgb, var(--ground) 45%, transparent); border-radius: 2px; }
+.book-x:active { transform: scale(0.97); }
+
+.book .act { padding: 0; border: 0; }
+.book .deep li::before { background: var(--surface); }
+.book .outcome { background: var(--ground); }
+@media (min-width: 901px) {
+  /* left page: the scene, held in place. Right page: the steps and what they came to. */
+  .book .act > .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: none; padding: 0; align-items: start; }
+  .book .act-head, .book .flow-steps, .book .outcome, .book .where { grid-column: 2; margin-inline: var(--space-7) var(--space-6); }
+  .book .act-head { grid-template-columns: minmax(0, 1fr); padding-top: var(--space-6); }
+  .book .flow { display: contents; }
+  .book .flow-steps { margin-top: var(--space-5); }
+  .book .flow-stage { grid-column: 1; grid-row: 1 / span 4; position: sticky; top: 0; min-height: var(--bh); display: flex; flex-direction: column; justify-content: center; padding: var(--space-5) var(--space-7) var(--space-5) var(--space-6); }
+  .book .scene { height: min(600px, var(--bh) - 150px); }
+  .book .outcome { margin-top: var(--space-7); padding: var(--space-5) var(--space-5) var(--space-4); }
+  .book .outcome h3 { font-size: clamp(26px, 2.4vw, 34px); }
+  .book .trail { grid-template-columns: minmax(0, 1fr); margin-inline: calc(-1 * var(--space-5)); padding-inline: var(--space-5); }
+  .book .trail li { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: var(--space-3); padding: var(--space-4) 0; }
+  .book .trail li + li { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+  .book .trail-i { grid-row: 1 / span 5; padding-top: 6px; }
+  .book .trail-f { margin-top: 0; font-size: 34px; }
+  .book .trail li > :not(.trail-i) { grid-column: 2; }
+  .book .where { margin-bottom: var(--space-7); }
+}
+@media (max-width: 900px) {
+  .book { --bh: calc(100svh - 64px); width: calc(100vw - 16px); top: calc(50% + 22px); }
+  .book::after { display: none; }
+  .book .act > .wrap { padding: var(--space-4) var(--space-4) var(--space-6); }
+  .museum-rail button { padding-right: var(--space-5); }
+  .museum-intro { top: 68px; }
+}
