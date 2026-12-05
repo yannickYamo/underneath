@@ -448,7 +448,7 @@ export class World {
     this.scene.add(new THREE.Mesh(flags, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     this.scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(line, 3)), m.bar));
     // trees in pots: two printed cards slotted through each other
-    ([[0, 7.0, 0], [-27.9, 2.3, 1], [-27.9, -2.3, 0], [27.3, -6.5, 1], [27.6, 6.7, 0], [-9, -6.9, 1], [9, -6.9, 0]] as const).forEach(([x, z, a], i) => {
+    ([[0, 7.0, 0], [-27.9, 2.3, 1], [-27.9, -2.3, 0], [27.9, -6.8, 1], [27.6, 6.7, 0], [-9, -6.9, 1], [9, -6.9, 0]] as const).forEach(([x, z, a], i) => {
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 0.56, 10), a ? m.teal : m.terra); pot.position.set(x, 0.28, z); pot.castShadow = true; this.scene.add(pot);
       const cv = tree(k, 20 + i, !!a), s = i > 4 ? 0.78 : 1;
       this.card(cv, 2.1 * s, 2.62 * s, x, 0.5, z); this.card(cv, 2.1 * s, 2.62 * s, x, 0.5, z, AZ + Math.PI / 2);
@@ -586,11 +586,11 @@ export class World {
       for (let i = i0 - 6; i <= i0 + 6; i++) for (let j = j0 - 6; j <= j0 + 6; j++) if (open(i, j)) { const d = Math.hypot(cx(i) - x, cz(j) - z); if (d < bd) { bd = d; best = i + j * NX; } }
       return best;
     };
-    const a = cell(this.pos.x, this.pos.z), b = cell(to.x, to.z);
-    if (a < 0 || b < 0) return;
+    const b = cell(to.x, to.z);
+    if (b < 0) return;
     // breadth-first from the far end, so each cell knows its next step towards it
     const next = new Int32Array(NX * NZ).fill(-1), q = [b]; next[b] = b;
-    for (let h = 0; h < q.length && next[a] < 0; h++) {
+    for (let h = 0; h < q.length; h++) {
       const c = q[h], i = c % NX, j = (c - i) / NX;
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
         if (!di && !dj) continue;
@@ -599,7 +599,10 @@ export class World {
         next[n] = c; q.push(n);
       }
     }
-    if (next[a] < 0) return;
+    // start from the nearest cell that can reach the far end: a visitor squeezed into a corner still gets out
+    let a = -1, ad = Infinity;
+    for (let n = 0; n < next.length; n++) if (next[n] >= 0) { const d = Math.hypot(cx(n % NX) - this.pos.x, cz(Math.floor(n / NX)) - this.pos.z); if (d < ad) { ad = d; a = n; } }
+    if (a < 0) return;
     const pts: THREE.Vector3[] = [];
     for (let c = a; ; c = next[c]) { pts.push(new THREE.Vector3(cx(c % NX), 0, cz(Math.floor(c / NX)))); if (c === b) break; }
     if (this.free(to.x, to.z, -0.02)) pts.push(to);
