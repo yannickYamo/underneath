@@ -19,11 +19,12 @@ function fleck(g: G, w: number, h: number, rnd: () => number, n = (w * h) / 26) 
 }
 
 /** draw a shape, then print a thin line round it and leave the pale rim of cut card */
+const SS = 2; // every cut-out is drawn at twice its nominal size: sharp close up and on fine screens
 export function cut(w: number, h: number, seed: number, draw: (g: G, rnd: () => number) => void, edge = 4, line = '') {
-  const a = sheet(w, h), ga = a.getContext('2d')!, rnd = rng(seed);
-  draw(ga, rnd); fleck(ga, w, h, rnd);
-  const ring = (r: number, col: string) => { const t = sheet(w, h), q = t.getContext('2d')!; for (let k = 0; k < 16; k++) q.drawImage(a, Math.cos((k / 16) * TAU) * r, Math.sin((k / 16) * TAU) * r); q.globalCompositeOperation = 'source-in'; q.fillStyle = col; q.fillRect(0, 0, w, h); return t; };
-  const out = sheet(w, h), g = out.getContext('2d')!;
+  const W = w * SS, H = h * SS, a = sheet(W, H), ga = a.getContext('2d')!, rnd = rng(seed);
+  ga.scale(SS, SS); draw(ga, rnd); fleck(ga, w, h, rnd);
+  const ring = (r: number, col: string) => { const t = sheet(W, H), q = t.getContext('2d')!; for (let k = 0; k < 12; k++) q.drawImage(a, Math.cos((k / 12) * TAU) * r * SS, Math.sin((k / 12) * TAU) * r * SS); q.globalCompositeOperation = 'source-in'; q.fillStyle = col; q.fillRect(0, 0, W, H); return t; };
+  const out = sheet(W, H), g = out.getContext('2d')!;
   g.drawImage(ring(edge + (line ? 1.5 : 0), '#fbf5e6'), 0, 0);
   if (line) g.drawImage(ring(1.5, line), 0, 0);
   g.drawImage(a, 0, 0);
@@ -389,4 +390,56 @@ export function scroll(text: string, k: Ink) {
   for (const q of parts) { g.font = font(q.up); g.fillText(q.t, x, q.up ? 88 : 140); x += g.measureText(q.t).width; }
   g.setTransform(1, 0, 0, 1, 0, 0); fleck(g, 760, 200, r, 5000);
   return c;
+}
+
+/** a line as a hand rules it: nearly straight, never quite */
+const wob = (g: G, pts: number[], r: () => number, j = 3) => { g.beginPath(); for (let i = 0; i < pts.length; i += 2) { const x = pts[i] + (r() - 0.5) * 2 * j, y = pts[i + 1] + (r() - 0.5) * 2 * j; if (i) g.lineTo(x, y); else g.moveTo(x, y); } g.closePath(); };
+
+/** a Paris building as a stage flat: the front, a zinc mansard with dormers, chimney pots, cut out by hand along the roofline */
+export function block(style: number, k: Ink, wall: string, seed: number) {
+  const front = facade(style, k, wall);
+  return cut(512, 700, seed, (g, r) => {
+    const lean = (r() - 0.5) * 14;
+    g.save(); wob(g, [4, 700, 8 + lean, 196, 504 + lean, 190, 508, 700], r, 4); g.clip(); g.drawImage(front, 0, 190, 512, 512); g.restore();
+    g.fillStyle = k.zinc; wob(g, [2 + lean, 198, 34 + lean, 92, 478 + lean, 88, 510 + lean, 196], r, 5); g.fill();
+    g.fillStyle = 'rgba(20,14,10,0.12)'; for (let x = 30; x < 500; x += 22) g.fillRect(x + lean + (r() - 0.5) * 4, 96, 2, 98);
+    const n = style === 1 ? 4 : 3;
+    for (let i = 0; i < n; i++) { const x = 256 + lean + (i - (n - 1) / 2) * (360 / n); g.fillStyle = k.cream; g.beginPath(); g.roundRect(x - 26, 112, 52, 82, [22, 22, 0, 0]); g.fill(); g.fillStyle = k.night; g.beginPath(); g.roundRect(x - 16, 126, 32, 68, [14, 14, 0, 0]); g.fill(); g.fillStyle = k.cream; g.fillRect(x - 1.5, 126, 3, 68); }
+    for (const [cx, cw] of [[96 + r() * 50, 46], [330 + r() * 80, 58]]) {
+      g.fillStyle = k.terra; wob(g, [cx + lean, 96, cx + lean + 3, 34, cx + lean + cw - 3, 30, cx + lean + cw, 96], r, 3); g.fill();
+      g.fillStyle = k.bark; for (let q = 0; q < cw - 14; q += 16) g.fillRect(cx + lean + 6 + q, 10 + r() * 8, 9, 26);
+      g.fillStyle = k.cream; g.fillRect(cx + lean - 2, 38, cw + 4, 7);
+    }
+    g.strokeStyle = k.ink; g.lineWidth = 3.2; g.lineJoin = 'round'; wob(g, [4, 698, 8 + lean, 196, 2 + lean, 198, 34 + lean, 92, 478 + lean, 88, 510 + lean, 196, 504 + lean, 190, 508, 698], r, 2.5); g.stroke();
+  }, 3);
+}
+
+/** a car or a bus in profile, as a child cuts one from a cereal box */
+export function car(bus: boolean, col: string, k: Ink, seed: number) {
+  const W = bus ? 560 : 400;
+  return cut(W, 250, seed, (g, r) => {
+    g.fillStyle = col;
+    if (bus) { g.beginPath(); g.roundRect(14, 40, W - 28, 150, [44, 30, 14, 14]); g.fill(); }
+    else { g.beginPath(); g.moveTo(16, 186); g.bezierCurveTo(10, 130, 40, 118, 92, 112); g.bezierCurveTo(118, 62, 150, 44, 212, 44); g.bezierCurveTo(268, 44, 292, 70, 312, 112); g.bezierCurveTo(360, 118, 388, 132, 384, 186); g.closePath(); g.fill(); }
+    g.fillStyle = k.cream;
+    if (bus) for (let x = 40; x < W - 90; x += 78) { g.beginPath(); g.roundRect(x, 62, 62, 52, 8); g.fill(); }
+    else { g.beginPath(); g.moveTo(112, 112); g.bezierCurveTo(128, 76, 150, 62, 196, 60); g.lineTo(196, 112); g.fill(); g.beginPath(); g.moveTo(210, 60); g.bezierCurveTo(254, 60, 272, 78, 290, 112); g.lineTo(210, 112); g.fill(); }
+    if (bus) { g.fillStyle = k.cream; g.fillRect(14, 132, W - 28, 9); g.fillStyle = k.night; g.beginPath(); g.roundRect(W - 78, 62, 46, 110, 6); g.fill(); }
+    g.strokeStyle = k.ink; g.lineWidth = 3; g.lineCap = 'round';
+    if (!bus) { g.beginPath(); g.moveTo(203, 60 + r() * 3); g.lineTo(204, 182); g.moveTo(96, 150); g.lineTo(300, 148 + r() * 3); g.stroke(); }
+    g.fillStyle = k.ochre; disc(g, bus ? W - 22 : 372, bus ? 160 : 150, 9, 7);
+    for (const x of bus ? [110, W - 130] : [100, 304]) { g.fillStyle = k.ink; disc(g, x, 192, 40); g.fillStyle = k.zinc; disc(g, x, 192, 19); g.fillStyle = k.ink; disc(g, x, 192, 5); g.strokeStyle = k.ink; g.lineWidth = 2.5; for (let a = 0; a < 5; a++) { g.beginPath(); g.moveTo(x, 192); g.lineTo(x + 18 * Math.cos(a * 1.257 + r()), 192 + 18 * Math.sin(a * 1.257 + r())); g.stroke(); } }
+  }, 4, k.ink);
+}
+
+/** a street lamp: a thin post, a curled bracket, a lantern with its little roof */
+export function lamp(k: Ink, iron: string) {
+  return cut(150, 520, 5, (g, r) => {
+    g.strokeStyle = iron; g.lineCap = 'round'; g.lineWidth = 11; g.beginPath(); g.moveTo(75, 516); g.quadraticCurveTo(72 + r() * 6, 300, 75, 128); g.stroke();
+    g.lineWidth = 18; g.beginPath(); g.moveTo(75, 516); g.lineTo(75, 452); g.stroke();
+    g.lineWidth = 5; for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(75, 190); g.bezierCurveTo(75 + sx * 44, 190, 75 + sx * 46, 150, 75 + sx * 22, 150); g.stroke(); }
+    g.fillStyle = k.ochre; shape(g, [48, 126, 102, 126, 96, 60, 54, 60]);
+    g.strokeStyle = iron; g.lineWidth = 4; g.beginPath(); g.moveTo(75, 60); g.lineTo(75, 126); g.moveTo(48, 126); g.lineTo(102, 126); g.stroke();
+    g.fillStyle = iron; shape(g, [40, 62, 110, 62, 84, 26, 66, 26]); disc(g, 75, 20, 8);
+  }, 3, k.ink);
 }

@@ -2,14 +2,14 @@
    in front, a street at the door, and a row of Paris buildings behind. Everything folds up off the page
    as the visitor comes level with it. */
 import * as THREE from 'three';
-import { boat, chair, facade, person, rng, roof, tree, type Ink, type Person } from './paper';
+import { block, boat, car, chair, lamp as lampCut, person, rng, tree, type Ink, type Person } from './paper';
 
 export type Kit = {
   scene: THREE.Scene; m: Record<string, THREE.Material>; k: Ink; c: Record<string, string>; reduce: boolean; iron: string;
   box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, edge?: boolean): THREE.Mesh;
   card(cv: HTMLCanvasElement, w: number, h: number, x: number, y: number, z: number, turn?: number): { g: THREE.Group; mesh: THREE.Mesh };
   pop(o: THREE.Object3D, x: number, how: 'fold' | 'rise', reach?: number): void;
-  paper<T extends THREE.Material>(mat: T, tooth?: boolean): T;
+  paper<T extends THREE.Material>(mat: T, tooth?: boolean | 'local'): T;
   anim: ((t: number) => void)[];
 };
 
@@ -32,21 +32,17 @@ export function city(w: Kit) {
   for (let x = -100; x < 100; x += 5) if (Math.abs(x - 37.7) > 5 && Math.abs(x + 37) > 5) flat(1.8, 0.16, m.cream, x, -21.5, 0.014);
   for (let i = 0; i < 3; i++) { const h = 0.8 - 0.3 * i; w.box(0.8, h, 9, m.cream, 29.7 + 0.8 * i, G + h / 2, 0.4, true); } // steps down to the street
 
-  /* the buildings: stone fronts, long balconies, zinc roofs, chimney pots */
-  const fronts = [k.cream, c.bone, c.paper].map((wall, i) => { const t = new THREE.CanvasTexture(facade(i, k, wall)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return w.paper(new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 })); });
-  const rt = new THREE.CanvasTexture(roof(k)); rt.colorSpace = THREE.SRGBColorSpace; rt.wrapS = THREE.RepeatWrapping; rt.repeat.set(4, 1);
-  const slope = w.paper(new THREE.MeshStandardMaterial({ map: rt, roughness: 0.95 }));
-  const building = (x: number, z: number, wx: number, wz: number, h: number, style: number) => {
-    const g = new THREE.Group(); g.position.set(x, G, z);
-    const body = new THREE.BoxGeometry(wx, h, wz); body.translate(0, h / 2, 0);
-    const f = fronts[style % 3]; g.add(new THREE.Mesh(body, [f, f, m.zinc, m.zinc, f, f]));
-    const top = new THREE.CylinderGeometry(0.8, 1, 2.3, 4, 1); top.rotateY(Math.PI / 4); top.scale((wx * 1.02) / Math.SQRT2, 1, (wz * 1.02) / Math.SQRT2); top.translate(0, h + 1.15, 0);
-    g.add(new THREE.Mesh(top, [slope, m.zinc, m.zinc]));
-    for (const dx of [-0.3, 0.26]) { const ch = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.5, 1.1), m.terra); ch.position.set(dx * wx, h + 2.9, (r() - 0.5) * wz * 0.4); g.add(ch); }
-    scene.add(g); w.pop(g, x, 'rise', 40);
+  /* the buildings: stage flats cut along the roofline, two rows deep so they slide past each other as the camera moves */
+  const walls = [k.cream, c.bone, c.paper], flats = [0, 1, 2, 3, 4, 5].map((i) => block(i % 3, k, walls[(i + (i > 2 ? 1 : 0)) % 3], 400 + i));
+  const building = (x: number, z: number, wd: number, turn: number, style: number) => {
+    const s = w.card(flats[style % 6], wd, wd * (700 / 512), x, G, z, turn + (r() - 0.5) * 0.06); s.mesh.castShadow = false;
+    if (r() < 0.5) s.mesh.scale.x = -1;
+    w.pop(s.mesh, x, 'fold', 42);
   };
-  for (let i = -7; i <= 7; i++) building(i * 11.4 + (i > 3 ? 2 : 0), -32.4, 10.7, 10, 9.4 + r() * 2.6, i + 7);
-  for (const z of [-15.5, -4, 7.5, 19]) building(-46, z, 10, 10.9, 9.4 + r() * 2.4, Math.floor(r() * 3));
+  for (let i = -7; i <= 8; i++) building(i * 10.6 + r() * 1.2, -30.5, 11.2 + r() * 1.5, 0, i + 7);
+  for (let i = -7; i <= 8; i++) building(i * 10.6 + 5.3 + r() * 1.5, -37, 13.5 + r() * 2, 0, i + 10);
+  for (const z of [-17, -6, 5, 16, 27]) building(-43, z, 11.5 + r() * 1.5, Math.PI / 2, Math.floor(r() * 6));
+  for (const z of [-11, 0, 11, 22]) building(-49, z, 14 + r() * 2, Math.PI / 2, Math.floor(r() * 6));
 
   /* the garden: an eight-sided basin with toy boats, lawns edged with flowers, statues, chairs, clipped trees */
   const BX = 4, BZ = 17.5;
@@ -85,12 +81,7 @@ export function city(w: Kit) {
   for (const [x, z] of [[-33.5, 14], [-33.5, 22], [31.5, 17.5], [31.5, 26]]) stand(trees[Math.floor(r() * 4)], 3, 3.75, x, z, 34);
 
   /* the street's own things: lamps, a poster column, cars that keep driving */
-  const lamp = (x: number, z: number) => {
-    const g = new THREE.Group(); g.position.set(x, G, z);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 3.3, 8), m.iron); post.position.y = 1.65;
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.34), m.ochre); glass.position.y = 3.5; const hat = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.26, 4), m.iron); hat.position.y = 3.86; hat.rotation.y = Math.PI / 4;
-    g.add(post, glass, hat); scene.add(g); w.pop(g, x, 'rise', 32);
-  };
+  const post = lampCut(k, w.iron), lamp = (x: number, z: number) => { stand(post, 1.05, 3.65, x, z, 32); };
   for (let z = -12; z <= 40; z += 8.6) { lamp(33.2, z); lamp(42.2, z + 4.3); }
   for (let x = -24; x <= 70; x += 9.4) lamp(x, -17.6);
   for (const [x, z] of [[-4, 9.7], [12, 9.7], [-4, 27.5], [12, 27.5]]) lamp(x, z);
@@ -98,15 +89,10 @@ export function city(w: Kit) {
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 2.5, 14), m.cream); shaft.position.y = 1.35; const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.4, 14), m.iron); foot.position.y = 0.2;
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.9, 14), m.terra); band.position.y = 1.5; const dome = new THREE.Mesh(new THREE.SphereGeometry(0.74, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), m.iron); dome.position.y = 2.6; dome.scale.y = 0.8;
   col.add(shaft, foot, band, dome); scene.add(col); w.pop(col, 32.3, 'rise', 32);
-  const wheel = new THREE.CylinderGeometry(0.3, 0.3, 1.74, 10); wheel.rotateZ(Math.PI / 2);
-  ([[35.8, -1, m.terra, 0], [35.8, -1, m.cream, 37], [35.8, -1, m.sage, 71], [39.6, 1, m.ochre, 12], [39.6, 1, m.teal, 55], [39.6, 1, m.night, 92]] as [number, number, THREE.Material, number][]).forEach(([x, dir, paint, off], i) => {
-    const g = new THREE.Group(), bus = i === 2, len = bus ? 5.4 : 3.1;
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(1.6, bus ? 1.5 : 0.62, len), paint); shell.position.y = bus ? 1.1 : 0.62;
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.44, bus ? 0.5 : 0.52, bus ? len - 0.5 : 1.6), bus ? m.cream : m.zinc); cab.position.set(0, bus ? 1.3 : 1.18, bus ? 0 : -0.15 * dir);
-    if (bus) cab.scale.x = 1.13;
-    g.add(shell, cab); for (const z of [-len * 0.3, len * 0.3]) { const wh = new THREE.Mesh(wheel, m.ink); wh.position.set(0, 0.3, z); g.add(wh); }
-    scene.add(g);
-    const set = (t: number) => { const u = (((off + t * (bus ? 2.2 : 3.4)) % 124) + 124) % 124; g.position.set(x, G + 0.01 + (w.reduce ? 0 : 0.015 * Math.sin(t * 9 + i)), dir * (u - 62)); };
+  ([[35.8, -1, k.terra, 0], [35.8, -1, k.cream, 37], [35.8, -1, k.sage, 71], [39.6, 1, k.ochre, 12], [39.6, 1, k.teal, 55], [39.6, 1, k.night, 92]] as [number, number, string, number][]).forEach(([x, dir, paint, off], i) => {
+    const bus = i === 2, len = bus ? 5.6 : 3.5, s = w.card(car(bus, paint, k, 700 + i), len, len * (250 / (bus ? 560 : 400)), x, G, 0, -Math.PI / 2);
+    s.mesh.castShadow = false; s.mesh.scale.x = dir;
+    const set = (t: number) => { const u = (((off + t * (bus ? 2.2 : 3.4)) % 124) + 124) % 124; s.g.position.set(x, G + 0.01, dir * (u - 62)); s.mesh.rotation.z = w.reduce ? 0 : 0.012 * Math.sin(t * 9 + i); };
     set(0); if (!w.reduce) w.anim.push(set);
   });
 
