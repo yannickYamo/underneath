@@ -4,11 +4,11 @@
 
 **[Open it →](https://yannickyamo.github.io/underneath/)**
 
-![The museum: an iron-and-glass hall with five books on lecterns and a visitor walking between them](docs/museum.png)
+![The museum: a paper hall of iron and glass with paintings, banners and visitors, and five books on lecterns](docs/museum.png)
 
 ## A museum you walk through
 
-The site opens in a hall of iron and glass. You walk a small visitor through it with the arrow keys, or by pressing on the floor. Each of the five machines is a book on a lectern. Stop in front of one and the book lifts, turns to you and opens: the machine is on the left page, its steps on the right, and everything on both pages can be moved.
+The site opens in a hall of iron and glass, made of paper: printed card walls, paintings in the gallery, bunting under the roof, and cut-out visitors strolling past. You walk one of them through it with the arrow keys, or by pressing on the floor. Each of the five machines is a book on a lectern. Stop in front of one and the book lifts, turns to you and opens: the machine is on the left page, its steps on the right, and everything on both pages can be moved.
 
 ![A book open in the hall: the machine on the left page, its steps on the right](docs/museum-book.png)
 

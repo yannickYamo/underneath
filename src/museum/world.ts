@@ -2,8 +2,9 @@
    A visitor walks it; five lecterns each hold a book. Stopping at one lifts the book off the lectern,
    turns it to face the viewer and opens it; the page then lays the experience on its two pages. */
 import * as THREE from 'three';
+import { banner, painting, person, rng, tree, type Ink, type Person } from './paper';
 
-export type Palette = Record<'ground' | 'paper' | 'bone' | 'c200' | 'c300' | 'c500' | 'g500' | 'g600' | 'g700' | 'g800' | 'ink' | 'cobalt' | 'cobaltLight', string>;
+export type Palette = Record<'ground' | 'paper' | 'bone' | 'c200' | 'c300' | 'c500' | 'g500' | 'g600' | 'g700' | 'g800' | 'ink' | 'cobalt' | 'cobaltLight' | 'cream' | 'kraft' | 'bark' | 'terra' | 'ochre' | 'sage' | 'teal' | 'rose' | 'night' | 'skin1' | 'skin2' | 'skin3' | 'skin4' | 'hair1' | 'hair2' | 'hair3' | 'hair4', string>;
 export type Events = { near(i: number | null): void; open(i: number): void; shown(): void; closed(): void; moved(): void };
 export type Rect = { cx: number; cy: number; w: number; h: number };
 
@@ -13,6 +14,18 @@ const EX_Z = -4.7, LECT_Z = -2.3, SPOT_Z = -0.7, RING = 1.25;
 const PW = 1.2, PH = 1.6, PM = 0.06, BT = 0.04, PT = 0.14; // the book: page, margin, board, page block
 const AZ = (31 * Math.PI) / 180, SA = Math.sin(AZ), CA = Math.cos(AZ); // the camera stands a little to the right of the hall's cross axis
 const ease = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
+/* paper: every still surface carries the same faint fibre and mottle, laid in the world so it does not slide */
+const GRAIN = `varying vec3 vWp;
+float ph(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float pn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ph(i), ph(i + vec2(1.0, 0.0)), f.x), mix(ph(i + vec2(0.0, 1.0)), ph(i + vec2(1.0, 1.0)), f.x), f.y); }
+float grain(vec3 w){ vec2 p = vec2(w.x + w.z * 0.37, w.y * 0.93 + w.z * 0.81); return 0.89 + 0.08 * pn(p * 0.9) + 0.07 * pn(p * vec2(2.6, 9.0)) + 0.05 * pn(p * 15.0); }`;
+const paper = <T extends THREE.Material>(mat: T): T => {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GRAIN).replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= grain(vWp);');
+  };
+  return mat;
+};
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt));
 
 export class World {
@@ -22,8 +35,8 @@ export class World {
   private camT = new THREE.Vector3();
   private m: Record<string, THREE.Material> = {};
   private visitor = new THREE.Group();
-  private limbs: THREE.Object3D[] = [];
-  private scarf!: THREE.Object3D;
+  private body!: THREE.Mesh;
+  private poses!: Record<'side' | 'back' | 'front', THREE.Texture[]>;
   private pos = new THREE.Vector3(24, 0, 1.5);
   private vel = new THREE.Vector3();
   private heading = -Math.PI / 2;
@@ -59,6 +72,7 @@ export class World {
   private ray = new THREE.Raycaster();
   private floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
+  private k!: Ink;
   private canvas: HTMLCanvasElement; private c: Palette; private ev: Events; private rect: () => Rect | null; private reduce: boolean; private labels: string[];
 
   constructor(canvas: HTMLCanvasElement, c: Palette, ev: Events, rect: () => Rect | null, reduce: boolean, labels: string[]) {
@@ -74,6 +88,8 @@ export class World {
     this.vault();
     this.endWall();
     this.furniture();
+    this.art();
+    this.people();
     EX_X.forEach((x, i) => this.exhibit(i, x));
     this.makeVisitor();
     this.camT.set(this.pos.x, 0, 0);
@@ -86,10 +102,16 @@ export class World {
   /* ---------- building ---------- */
 
   private materials() {
-    const c = this.c, std = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.92, metalness: 0, ...o });
+    const c = this.c, plain = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0, ...o });
+    const std = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => paper(plain(color, o));
+    this.k = { cream: c.cream, kraft: c.kraft, bark: c.bark, terra: c.terra, ochre: c.ochre, sage: c.sage, teal: c.teal, rose: c.rose, night: c.night, ink: c.g800 };
+    const iron = '#' + new THREE.Color(c.sage).lerp(new THREE.Color(c.g800), 0.42).getHexString(); // the green that old iron halls are painted
     this.m = {
-      stone: std(c.bone), paper: std(c.paper), wall: std(c.paper), concrete: std(c.c200), deep: std(c.c300), base: std(c.c500),
-      iron: std(c.g600, { roughness: 0.6, metalness: 0.2 }), dark: std(c.g700), ink: std(c.g800), cobalt: std(c.cobalt, { roughness: 0.6 }),
+      stone: std(c.bone), paper: std(c.paper), wall: std(c.cream), concrete: std(c.c200), deep: std(c.teal), base: std(c.kraft),
+      iron: std(iron), dark: std(c.g700), ink: std(c.g800), cobalt: std(c.cobalt),
+      cream: std(c.cream), kraft: std(c.kraft), bark: std(c.bark), terra: std(c.terra), ochre: std(c.ochre), sage: std(c.sage), teal: std(c.teal), rose: std(c.rose), night: std(c.night),
+      // what moves keeps a plain face: grain laid in the world would slide across it
+      mInk: plain(c.g800), mDark: plain(c.g700), mCobalt: plain(c.cobalt), mPaper: plain(c.paper), mTerra: plain(c.terra, { flatShading: true }), mOchre: plain(c.ochre, { flatShading: true }), mTeal: plain(c.teal, { flatShading: true }), mRose: plain(c.rose, { flatShading: true }), mCream: plain(c.cream, { flatShading: true, side: THREE.DoubleSide }),
       glass: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }), // unlit: a third of the frame otherwise
       shade: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
       line: new THREE.LineBasicMaterial({ color: c.ink, transparent: true, opacity: 0.38 }),
@@ -98,8 +120,8 @@ export class World {
   }
 
   private lights() {
-    this.scene.add(new THREE.HemisphereLight('#ffffff', this.c.c300, 1.15));
-    const sun = new THREE.DirectionalLight('#fff6e6', 2.1);
+    this.scene.add(new THREE.HemisphereLight('#fff7ea', this.c.kraft, 1.2));
+    const sun = new THREE.DirectionalLight('#ffe9c8', 2.1);
     sun.position.set(14, 34, 20);
     sun.target.position.set(-2, 0, -3);
     sun.castShadow = true;
@@ -129,15 +151,21 @@ export class World {
     const c = this.c;
     // floor: stone slabs laid on the diagonal, a darker runner down the middle
     const tile = this.tex(256, 256, (g) => {
-      g.fillStyle = c.paper; g.fillRect(0, 0, 256, 256);
-      g.fillStyle = c.bone; g.fillRect(0, 0, 128, 128); g.fillRect(128, 128, 128, 128);
-      g.strokeStyle = c.c300; g.lineWidth = 2; g.strokeRect(0, 0, 128, 128); g.strokeRect(128, 128, 128, 128); g.strokeRect(128, 0, 128, 128); g.strokeRect(0, 128, 128, 128);
+      g.fillStyle = c.cream; g.fillRect(0, 0, 256, 256);
+      g.fillStyle = c.rose; g.globalAlpha = 0.42; g.fillRect(0, 0, 128, 128); g.fillRect(128, 128, 128, 128); g.globalAlpha = 1;
+      g.strokeStyle = c.kraft; g.lineWidth = 2; g.strokeRect(0, 0, 128, 128); g.strokeRect(128, 128, 128, 128); g.strokeRect(128, 0, 128, 128); g.strokeRect(0, 128, 128, 128);
     });
     tile.wrapS = tile.wrapT = THREE.RepeatWrapping; tile.repeat.set(HALF_X / 1.5, (HALF_Z + 3) / 1.5);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALF_X * 2, HALF_Z * 2 + 6), new THREE.MeshStandardMaterial({ map: tile, roughness: 0.85 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALF_X * 2, HALF_Z * 2 + 6), paper(new THREE.MeshStandardMaterial({ map: tile, roughness: 0.95 })));
     floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, -3); floor.receiveShadow = true;
     this.scene.add(floor);
-    const runner = new THREE.Mesh(new THREE.PlaneGeometry(HALF_X * 2 - 6, 2.6), new THREE.MeshStandardMaterial({ color: c.c200, roughness: 0.95 }));
+    const rug = this.tex(128, 256, (g) => { // a long carpet: terracotta, two pale lines and a row of diamonds along each edge
+      g.fillStyle = c.terra; g.fillRect(0, 0, 128, 256);
+      g.fillStyle = c.cream; g.fillRect(0, 22, 128, 5); g.fillRect(0, 229, 128, 5);
+      g.fillStyle = c.ochre; for (const y of [48, 208]) { g.beginPath(); g.moveTo(64, y - 12); g.lineTo(84, y); g.lineTo(64, y + 12); g.lineTo(44, y); g.fill(); }
+    });
+    rug.wrapS = THREE.RepeatWrapping; rug.repeat.set(40, 1);
+    const runner = new THREE.Mesh(new THREE.PlaneGeometry(HALF_X * 2 - 6, 2.6), paper(new THREE.MeshStandardMaterial({ map: rug, roughness: 0.95 })));
     runner.rotation.x = -Math.PI / 2; runner.position.set(0, 0.012, 2.6); runner.receiveShadow = true;
     this.scene.add(runner);
     // the base the model stands on, cut clean on the two near sides
@@ -163,13 +191,13 @@ export class World {
       const x = -HALF_X + BAY * k;
       this.box(0.62, WALL_H - 0.5, 0.26, this.m.stone, x, (WALL_H - 0.5) / 2, -HALF_Z + 0.13);
       this.box(0.86, 0.22, 0.4, this.m.stone, x, 0.11, -HALF_Z + 0.2);
-      this.box(0.86, 0.26, 0.4, this.m.stone, x, 5.9, -HALF_Z + 0.2);
+      this.box(0.86, 0.26, 0.4, this.m.ochre, x, 5.9, -HALF_Z + 0.2);
     }
     this.box(HALF_X * 2, 0.34, 0.5, this.m.stone, 0, WALL_H - 0.17, -HALF_Z + 0.2, true);
-    this.box(HALF_X * 2, 0.16, 0.34, this.m.stone, 0, 5.45, -HALF_Z + 0.14);
+    this.box(HALF_X * 2, 0.16, 0.34, this.m.terra, 0, 5.45, -HALF_Z + 0.14);
     // low kerbs where the near walls are cut away
-    this.box(HALF_X * 2, 0.32, 0.4, this.m.concrete, 0, 0.16, HALF_Z + 0.2, true);
-    this.box(0.4, 0.32, HALF_Z * 2 + 0.8, this.m.concrete, HALF_X + 0.2, 0.16, 0, true);
+    this.box(HALF_X * 2, 0.32, 0.4, this.m.cream, 0, 0.16, HALF_Z + 0.2, true);
+    this.box(0.4, 0.32, HALF_Z * 2 + 0.8, this.m.cream, HALF_X + 0.2, 0.16, 0, true);
   }
 
   private arc(t: number): [number, number] { return [WALL_H + VAULT * Math.sin(t), HALF_Z * Math.cos(t)]; } // [y, z] on the vault, t from 0 (front) to π (back)
@@ -227,7 +255,7 @@ export class World {
     this.box(0.3, WALL_H, HALF_Z * 2, this.m.deep, -HALF_X - 3, WALL_H / 2, 0);
     // the clock: a glass face, an iron ring, twelve marks, and hands that keep the hour
     const clock = new THREE.Group(); clock.position.set(-HALF_X - 0.3, CY, 0); clock.rotation.y = Math.PI / 2;
-    const face = new THREE.Mesh(new THREE.CircleGeometry(CR, 64), new THREE.MeshStandardMaterial({ color: this.c.bone, transparent: true, opacity: 0.55, roughness: 0.3 }));
+    const face = new THREE.Mesh(new THREE.CircleGeometry(CR, 64), paper(new THREE.MeshStandardMaterial({ color: this.c.cream, roughness: 0.95 })));
     const ring = new THREE.Mesh(new THREE.TorusGeometry(CR, 0.13, 10, 72), this.m.iron); ring.castShadow = true;
     const inner = new THREE.Mesh(new THREE.TorusGeometry(CR * 0.78, 0.035, 8, 72), this.m.iron);
     clock.add(face, ring, inner);
@@ -255,14 +283,14 @@ export class World {
   private furniture() {
     // benches along the runner, and four solids on pedestals on the near side
     for (const x of [22.5, 13.5, 4.5, -4.5, -13.5, -22.5]) {
-      this.box(2.6, 0.14, 0.8, this.m.dark, x, 0.52, 5.2, true);
+      this.box(2.6, 0.14, 0.8, this.m.bark, x, 0.52, 5.2, true);
       this.box(0.14, 0.45, 0.7, this.m.iron, x - 1.05, 0.225, 5.2); this.box(0.14, 0.45, 0.7, this.m.iron, x + 1.05, 0.225, 5.2);
       this.solids.push([x - 0.8, 5.2, 0.6], [x, 5.2, 0.6], [x + 0.8, 5.2, 0.6]);
     }
     const geos = [new THREE.IcosahedronGeometry(0.72, 0), new THREE.TorusKnotGeometry(0.46, 0.15, 90, 12, 2, 3), new THREE.OctahedronGeometry(0.8, 0), new THREE.DodecahedronGeometry(0.72, 0)];
     [18, 9, -9, -18].forEach((x, i) => {
       this.box(1.1, 1.2, 1.1, this.m.stone, x + 4.5 * (i < 2 ? -1 : 1) * 0 + 0, 0.6, 6.9, true);
-      const s = new THREE.Mesh(geos[i], this.m.stone); s.position.set(x, 2.05, 6.9); s.castShadow = true;
+      const s = new THREE.Mesh(geos[i], [this.m.mTerra, this.m.mOchre, this.m.mTeal, this.m.mRose][i]); s.position.set(x, 2.05, 6.9); s.castShadow = true;
       if (i !== 1) s.add(new THREE.LineSegments(new THREE.EdgesGeometry(geos[i]), this.m.line));
       this.scene.add(s); this.solids.push([x, 6.9, 0.85]);
       if (!this.reduce) this.anim.push((t) => { s.rotation.y = t * 0.25 + i; });
@@ -338,8 +366,8 @@ export class World {
     const g = new THREE.Group(), hinge = new THREE.Group(), parts: THREE.Mesh[] = [];
     const part = (geo: THREE.BufferGeometry, mat: THREE.Material, to: THREE.Object3D, px: number, pz: number) => { const mesh = new THREE.Mesh(geo, mat); mesh.position.set(px, 0, pz); mesh.castShadow = true; to.add(mesh); parts.push(mesh); return mesh; };
     const board = new THREE.BoxGeometry(PW + PM, PH + 2 * PM, BT), block = new THREE.BoxGeometry(PW, PH, PT / 2);
-    part(board, this.m.ink, g, (PW + PM) / 2, 0); part(block, this.m.paper, g, PW / 2, BT / 2 + PT / 4);
-    part(board, this.m.ink, hinge, -(PW + PM) / 2, 0); part(block, this.m.paper, hinge, -PW / 2, BT / 2 + PT / 4);
+    part(board, this.m.mInk, g, (PW + PM) / 2, 0); part(block, this.m.mPaper, g, PW / 2, BT / 2 + PT / 4);
+    part(board, this.m.mInk, hinge, -(PW + PM) / 2, 0); part(block, this.m.mPaper, hinge, -PW / 2, BT / 2 + PT / 4);
     const cover = new THREE.Mesh(new THREE.PlaneGeometry(PW + PM, PH + 2 * PM), new THREE.MeshStandardMaterial({ roughness: 0.8, map: this.tex(378, 516, (q) => {
       q.fillStyle = c.g800; q.fillRect(0, 0, 378, 516);
       q.strokeStyle = c.c500; q.lineWidth = 2; q.strokeRect(26, 26, 326, 464);
@@ -348,7 +376,7 @@ export class World {
       q.fillStyle = c.cobalt; q.fillRect(54, 214, 96, 8);
     }) }));
     cover.rotation.y = Math.PI; cover.position.set(-(PW + PM) / 2, 0, -BT / 2 - 0.002); hinge.add(cover);
-    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.5, 0.012), this.m.cobalt); ribbon.position.set(PW * 0.72, -PH / 2 - 0.16, BT / 2 + PT / 2); g.add(ribbon); this.ribbons.push(ribbon);
+    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.5, 0.012), this.m.mCobalt); ribbon.position.set(PW * 0.72, -PH / 2 - 0.16, BT / 2 + PT / 2); g.add(ribbon); this.ribbons.push(ribbon);
     g.add(hinge);
     const tilt = -1.08, nrm = new THREE.Vector3(0, Math.sin(-tilt), Math.cos(-tilt));
     g.rotation.x = tilt;
@@ -361,19 +389,133 @@ export class World {
     hit.position.set(x, 1.8, (EX_Z + LECT_Z) / 2); hit.userData.i = i; this.scene.add(hit); this.hits.push(hit);
   }
 
+  /* ---------- paper: what hangs, stands and walks in the hall ---------- */
+
+  /** a printed cut-out standing on the floor, turned to the viewer */
+  private card(cv: HTMLCanvasElement, w: number, h: number, x: number, y: number, z: number, turn = AZ, top = false) {
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const geo = new THREE.PlaneGeometry(w, h); geo.translate(0, top ? -h / 2 : h / 2, 0);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95 }));
+    mesh.castShadow = true;
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = turn; g.add(mesh); this.scene.add(g);
+    return { g, mesh };
+  }
+
+  /** a painting in a frame, on a wall that faces the hall */
+  private hang(kind: number, x: number, y: number, z: number, size: number, frame: THREE.Material, lit = 0) {
+    const p = painting(kind, this.k, 40 + kind), w = p.tall ? size * 0.8 : size, h = p.tall ? size : size * 0.8;
+    const t = new THREE.CanvasTexture(p.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const g = new THREE.Group(); g.position.set(x, y, z);
+    const f = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, h + 0.3, 0.12), frame); f.castShadow = true;
+    const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }); if (lit) { mat.emissive.set('#ffffff'); mat.emissiveMap = t; mat.emissiveIntensity = lit; }
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); pic.position.z = 0.065; pic.receiveShadow = true;
+    g.add(f, pic); this.scene.add(g);
+  }
+
+  private art() {
+    const m = this.m, k = this.k, n = Math.round((HALF_X * 2) / BAY);
+    // four screens between the books, each a colour, each with one large painting
+    ([[13.5, m.night, 0, m.ochre], [4.5, m.terra, 8, m.cream], [-4.5, m.sage, 5, m.bark], [-13.5, m.ochre, 6, m.night]] as [number, THREE.Material, number, THREE.Material][]).forEach(([x, wall, kind, frame]) => {
+      this.box(3.7, 3.5, 0.3, wall, x, 1.95, -6.75, true);
+      this.box(0.3, 0.2, 0.9, m.bark, x - 1.4, 0.1, -6.75); this.box(0.3, 0.2, 0.9, m.bark, x + 1.4, 0.1, -6.75);
+      this.hang(kind, x, 2.1, -6.53, 2.7, frame);
+      this.solids.push([x - 1.2, -6.75, 0.62], [x, -6.75, 0.62], [x + 1.2, -6.75, 0.62]);
+    });
+    // the gallery behind the arches: a painting in every bay a screen does not hide
+    let q = 0;
+    for (let b = 0; b < n; b++) {
+      const x = -HALF_X + BAY * (b + 0.5);
+      if ([13.5, 4.5, -4.5, -13.5].includes(x)) continue;
+      this.hang([1, 2, 3, 4, 7, 9, 0, 5, 6][q % 9], x - 1.5, 2.05, -HALF_Z - 2.89, 2.1, q % 2 ? m.ochre : m.cream, 0.5); q++;
+    }
+    // a banner on every pier, two long ones beside the clock
+    const cols = [k.terra, k.ochre, k.teal, k.night];
+    for (let b = 1; b < n; b++) {
+      const c = this.card(banner(cols[b % 4], k, b % 4, 70 + b), 0.62, 1.86, -HALF_X + BAY * b, 5.3, -HALF_Z + 0.3, 0, true);
+      if (!this.reduce) this.anim.push((t) => { c.g.rotation.x = 0.03 + 0.03 * Math.sin(t * 0.9 + b); });
+    }
+    for (const z of [-4.6, 4.6]) this.card(banner(z < 0 ? k.terra : k.teal, k, z < 0 ? 1 : 3, 95 + z), 1.25, 3.75, -HALF_X + 0.06, 9.9, z, Math.PI / 2, true);
+    // bunting under the glass: paper pennants on a slack string, bay after bay
+    const [by, bz] = this.arc((Math.PI * 5) / 8), pos: number[] = [], col: number[] = [], line: number[] = [], pal = [k.terra, k.cream, k.ochre, k.teal, k.rose].map((h) => new THREE.Color(h));
+    for (let b = 0; b < n; b++) for (let j = 0; j < 9; j++) {
+      const u0 = j / 9, u1 = (j + 1) / 9, x0 = -HALF_X + BAY * (b + u0), x1 = -HALF_X + BAY * (b + u1), sag = (u: number) => by - 0.12 - 3.4 * u * (1 - u);
+      line.push(x0, sag(u0), bz, x1, sag(u1), bz);
+      const xa = x0 + 0.06, xb = x1 - 0.06, c = pal[(b * 9 + j) % 5];
+      pos.push(xa, sag(u0 + 0.012), bz, xb, sag(u1 - 0.012), bz, (xa + xb) / 2, (sag(u0) + sag(u1)) / 2 - 0.62, bz);
+      for (let v = 0; v < 3; v++) col.push(c.r, c.g, c.b);
+    }
+    const flags = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    this.scene.add(new THREE.Mesh(flags, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    this.scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(line, 3)), m.bar));
+    // trees in pots: two printed cards slotted through each other
+    ([[0, 7.0, 0], [-27.9, 2.3, 1], [-27.9, -2.3, 0], [27.3, -6.5, 1], [27.6, 6.7, 0], [-9, -6.9, 1], [9, -6.9, 0]] as const).forEach(([x, z, a], i) => {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 0.56, 10), a ? m.teal : m.terra); pot.position.set(x, 0.28, z); pot.castShadow = true; this.scene.add(pot);
+      const cv = tree(k, 20 + i, !!a), s = i > 4 ? 0.78 : 1;
+      this.card(cv, 2.1 * s, 2.62 * s, x, 0.5, z); this.card(cv, 2.1 * s, 2.62 * s, x, 0.5, z, AZ + Math.PI / 2);
+      this.solids.push([x, z, 0.46]);
+    });
+    // folded birds that circle under the vault
+    const wing = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.34, 0, 0, -0.3, 0.62, 0.04, -0.16], 3)); wing.computeVertexNormals();
+    const body = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.5, 0, 0, -0.42, 0, -0.13, 0.02, 0, 0, 0.5, 0, 0.1, 0.36, 0, 0.02, 0.2], 3)); body.computeVertexNormals();
+    [k.cream, k.rose, k.ochre, k.cream, k.terra, k.cream].forEach((hex, i) => {
+      const mat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.95, flatShading: true, side: THREE.DoubleSide });
+      const b = new THREE.Group(), l = new THREE.Mesh(wing, mat), r = new THREE.Mesh(wing, mat), mid = new THREE.Mesh(body, mat);
+      r.scale.x = -1; l.castShadow = r.castShadow = true; b.add(l, r, mid); b.scale.setScalar(1.15); this.scene.add(b);
+      const cx = -20 + i * 8, ph = i * 1.9, sp = 0.32 + 0.05 * (i % 3);
+      const set = (t: number) => {
+        const a = t * sp + ph;
+        b.position.set(cx + 5.5 * Math.cos(a), 10.4 + 0.5 * Math.sin(a * 1.7 + i), -2.6 + 2.6 * Math.sin(a));
+        b.rotation.y = Math.atan2(-5.5 * Math.sin(a), 2.6 * Math.cos(a));
+        const f = 0.25 + 0.55 * Math.sin(t * 5.5 + i); l.rotation.z = f; r.rotation.z = -f;
+      };
+      set(i * 3.1); if (!this.reduce) this.anim.push(set);
+    });
+  }
+
+  private people() {
+    const c = this.c, k = this.k;
+    const skin = [c.skin1, c.skin2, c.skin3, c.skin4], hair = [c.hair1, c.hair2, c.hair3, c.hair4, c.hair1, c.hair2], coat = [k.terra, k.teal, k.ochre, k.night, k.sage, k.rose, k.bark], leg = [k.night, k.bark, c.g700, k.teal, c.g500];
+    const r = rng(11), pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
+    type Look = Partial<Person>;
+    // each visitor is dressed once; the views and steps of a walk are then drawn from the same clothes
+    const dress = (p: Look, i: number): Omit<Person, 'view'> => ({ coat: coat[i % coat.length], legs: pick(leg), skin: pick(skin), hair: pick(hair), style: Math.floor(r() * 5), print: ([undefined, undefined, 'stripe', 'dot', 'check', undefined] as const)[Math.floor(r() * 6)], belt: r() < 0.3, glasses: r() < 0.25, ...p });
+    const W = 1.45, H = 2.9;
+    // looking at the paintings, by the sculptures, talking by the doors
+    ([
+      [13.9, -5.0, 'back', { bag: k.ochre, style: 2 }], [12.6, -4.8, 'back', { hat: k.terra, pack: k.kraft }],
+      [4.1, -5.1, 'back', { dress: true, scarf: k.cream, style: 3 }], [5.2, -4.7, 'back', { small: true, balloon: k.terra, style: 4 }],
+      [-4.9, -5.0, 'back', { hat: k.night, brim: true }],
+      [-13.1, -5.1, 'back', { scarf: k.terra, style: 5, hair: c.hair4 }], [-14.3, -4.8, 'back', { bag: k.teal, dress: true, style: 1 }],
+      [10.5, 6.5, 'side', { hat: k.ochre, book: true }, -1], [-19.6, 6.4, 'side', { scarf: k.ochre, bag: k.terra }, 1],
+      [-26.6, 4.6, 'side', { dress: true, style: 2 }, 1], [-25.4, 4.9, 'side', { hat: k.teal, brim: true, beard: true }, -1],
+      [25.6, -5.6, 'front', { scarf: k.cream, book: true, glasses: true }], [-22.4, -6.3, 'back', { small: true, hat: k.ochre, pom: true }], [-21.5, -6.4, 'back', { style: 2, pack: k.terra }],
+    ] as [number, number, Person['view'], Look, number?][]).forEach(([x, z, view, p, face], i) => { const s = this.card(person({ ...dress(p, i), view }, k, 100 + i), W, H, x, 0, z); if (face === -1) s.mesh.scale.x = -1; this.solids.push([x, z, 0.3]); });
+    // resting on the benches
+    ([[13.9, { book: true, glasses: true }], [-4.9, { hat: k.terra, beard: true, style: 5, hair: c.hair4 }], [-3.9, { small: true, style: 4 }], [-22.9, { scarf: k.ochre, dress: true, style: 3 }], [5.0, { dress: true, style: 2, bag: k.night }]] as [number, Look][]).forEach(([x, p], i) => this.card(person({ ...dress(p, 3 + i), view: 'sit' }, k, 130 + i), W, H, x, 0, 5.62));
+    // strolling: along the gallery behind the arches, and down the hall
+    ([[-10.0, -27, 27, 0.9, { hat: k.ochre, pack: k.terra }], [-10.3, -27, 27, 0.7, { dress: true, bag: k.cream, style: 2 }], [-9.8, -27, 27, 1.05, { scarf: k.terra, beard: true }], [-10.1, -27, 27, 0.8, { small: true, balloon: k.ochre, style: 4 }], [3.9, -24, 22, 0.85, { bag: k.ochre, style: 3 }], [1.6, -25, 20, 0.7, { hat: k.night, brim: true, scarf: k.rose }]] as [number, number, number, number, Look][]).forEach(([z, lo, hi, sp, p], i) => {
+      const look = dress(p, 1 + i * 2), steps = ([1, 2] as const).map((stride) => { const t = new THREE.CanvasTexture(person({ ...look, view: 'side', stride }, k, 150 + i)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
+      const s = this.card(person({ ...look, view: 'side' }, k, 150 + i), W, H, 0, 0, z), mat = s.mesh.material as THREE.MeshStandardMaterial, span = hi - lo, ph = r() * 2;
+      const set = (t: number) => {
+        const u = ((t * sp) / span + ph) % 2, f = u < 1 ? u : 2 - u, w = Math.sin(t * sp * 5.2 + i);
+        s.g.position.x = lo + span * f; s.mesh.scale.x = u < 1 ? 1 : -1;
+        mat.map = steps[w > 0 ? 0 : 1]; s.mesh.position.y = Math.abs(w) * 0.06; s.mesh.rotation.z = w * 0.025;
+      };
+      set(i * 9); if (!this.reduce) this.anim.push(set);
+    });
+  }
+
   private setHinge(i: number, k: number) { const h = this.books[i].hinge; h.rotation.y = Math.PI * (1 - k); h.position.z = (BT + PT) * (1 - k); }
 
   private makeVisitor() {
-    const v = this.visitor, add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D = v) => { const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x, y, z); mesh.castShadow = true; to.add(mesh); return mesh; };
-    const limb = (x: number, y: number, len: number, w: number, mat: THREE.Material) => { const p = new THREE.Group(); p.position.set(x, y, 0); add(new THREE.BoxGeometry(w, len, w), mat, 0, -len / 2, 0, p); v.add(p); this.limbs.push(p); };
-    limb(-0.11, 0.78, 0.78, 0.15, this.m.ink); limb(0.11, 0.78, 0.78, 0.15, this.m.ink);
-    limb(-0.33, 1.42, 0.62, 0.11, this.m.dark); limb(0.33, 1.42, 0.62, 0.11, this.m.dark);
-    add(new THREE.CylinderGeometry(0.2, 0.34, 0.86, 14), this.m.dark, 0, 1.12, 0);                        // the coat
-    add(new THREE.SphereGeometry(0.2, 20, 16), this.m.stone, 0, 1.78, 0);                                  // the head
-    add(new THREE.SphereGeometry(0.215, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), this.m.ink, 0, 1.8, 0); // the hair
-    const sc = add(new THREE.TorusGeometry(0.19, 0.075, 10, 24), this.m.cobalt, 0, 1.56, 0); sc.rotation.x = Math.PI / 2;
-    const tail = new THREE.Group(); tail.position.set(0.1, 1.54, -0.2); add(new THREE.BoxGeometry(0.13, 0.5, 0.045), this.m.cobalt, 0, -0.25, 0, tail); v.add(tail); this.scarf = tail;
-    v.scale.setScalar(1.12); v.position.copy(this.pos); v.rotation.y = this.heading;
+    // you: a cut-out like the others, in a dark coat and the one cobalt scarf in the hall
+    const c = this.c, k = this.k, me: Omit<Person, 'view'> = { coat: c.g700, legs: c.g800, skin: c.skin2, hair: c.hair2, style: 1, scarf: c.cobalt, bag: k.cream, belt: true };
+    const pose = (view: Person['view']) => ([0, 1, 2] as const).map((stride) => { const t = new THREE.CanvasTexture(person({ ...me, view, stride }, k, 1)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
+    this.poses = { side: pose('side'), back: pose('back'), front: pose('front') };
+    const geo = new THREE.PlaneGeometry(1.6, 3.2); geo.translate(0, 1.6, 0);
+    this.body = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: this.poses.side[0], alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95 }));
+    this.body.castShadow = true;
+    const v = this.visitor; v.add(this.body); v.position.copy(this.pos); v.rotation.y = AZ;
     this.scene.add(v);
     this.marker = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 32), new THREE.MeshBasicMaterial({ color: this.c.cobalt, transparent: true, opacity: 0 }));
     this.marker.rotation.x = -Math.PI / 2; this.marker.position.y = 0.03; this.scene.add(this.marker);
@@ -501,7 +643,7 @@ export class World {
     // a machine that stays under 38 frames a second draws fewer pixels
     if (++this.count > 30) { if (raw > 26) this.slow++; if (this.count === 70) { if (this.slow > 30 && this.budget > 0.9e6) { this.budget *= 0.72; this.resize(); } this.count = 30; this.slow = 0; } }
     if (this.openI === null) this.step(dt);
-    this.animateVisitor(dt, t);
+    this.animateVisitor(dt);
     for (const f of this.anim) f(t);
     this.setClock();
     // the camera follows, a little ahead of the hall's middle line
@@ -585,14 +727,17 @@ export class World {
     if (near !== null && this.armed && speed < 0.25 && !this.keys.size && !this.target) { this.still += dt; if (this.still > 0.45) { this.heading = Math.PI; this.open(near); } } else this.still = 0;
   }
 
-  private animateVisitor(dt: number, t: number) {
-    const v = this.visitor, speed = Math.hypot(this.vel.x, this.vel.z), amp = Math.min(1, speed / 5) * 0.75, sw = Math.sin(this.walk * 2.2);
+  private animateVisitor(dt: number) {
+    const v = this.visitor, speed = Math.hypot(this.vel.x, this.vel.z), amp = Math.min(1, speed / 5), sw = Math.sin(this.walk * 0.9);
     if (this.openI !== null) { this.vel.multiplyScalar(Math.exp(-10 * dt)); let d = Math.PI - this.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); this.heading += d * Math.min(1, dt * 8); }
-    v.position.set(this.pos.x, Math.abs(Math.sin(this.walk * 2.2)) * 0.07 * amp, this.pos.z);
-    v.rotation.y = this.heading;
-    this.limbs[0].rotation.x = sw * amp; this.limbs[1].rotation.x = -sw * amp;
-    this.limbs[2].rotation.x = -sw * amp * 0.8; this.limbs[3].rotation.x = sw * amp * 0.8;
-    this.scarf.rotation.x = -0.25 - amp * 0.9 + (this.reduce ? 0 : Math.sin(t * 2.4) * 0.06);
+    // which way the visitor faces on the screen picks the drawing: side, back or front
+    const hx = Math.sin(this.heading), hz = Math.cos(this.heading), across = hx * CA - hz * SA, toward = hx * SA + hz * CA;
+    const set = Math.abs(across) >= Math.abs(toward) * 0.8 ? this.poses.side : toward < 0 ? this.poses.back : this.poses.front;
+    const mat = this.body.material as THREE.MeshStandardMaterial, tex = set[speed > 0.6 ? (sw > 0 ? 1 : 2) : 0];
+    if (mat.map !== tex) mat.map = tex;
+    this.body.scale.x = set === this.poses.side && across < 0 ? -1 : 1;
+    this.body.rotation.z = this.reduce ? 0 : sw * 0.03 * amp;
+    v.position.set(this.pos.x, Math.abs(sw) * 0.08 * amp, this.pos.z);
   }
 
   dispose() {

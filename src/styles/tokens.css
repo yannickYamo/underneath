@@ -16,6 +16,18 @@
   --ink-900: #16171a;
   --bone-50: #f4f2ed;
   --bone-100: #ebe8e1;
+  /* the museum's printed card: the only place these inks are used */
+  --paper-cream: #f5ecd9;
+  --paper-kraft: #c2a27a;
+  --paper-bark: #7a543a;
+  --paper-terracotta: #cb5a3e;
+  --paper-ochre: #e3a83b;
+  --paper-sage: #89a57c;
+  --paper-teal: #2e7b7c;
+  --paper-rose: #e8ab97;
+  --paper-night: #2b3a55;
+  --skin-1: #f2cda9; --skin-2: #dba878; --skin-3: #a9714c; --skin-4: #6f4731;
+  --hair-1: #2a2320; --hair-2: #6b4226; --hair-3: #c9a15a; --hair-4: #bdb6ab;
   --cobalt-300: #8ea6ff;
   --cobalt-400: #5c7dff;
   --cobalt-500: #2f5bff;

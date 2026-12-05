@@ -26,6 +26,8 @@ export default function Museum({ acts, brand }: { acts: ComponentType[]; brand: 
     const c: Palette = {
       ground: token('--concrete-100'), paper: token('--concrete-50'), bone: token('--bone-50'), c200: token('--concrete-200'), c300: token('--concrete-300'), c500: token('--concrete-500'),
       g500: token('--graphite-500'), g600: token('--graphite-600'), g700: token('--graphite-700'), g800: token('--graphite-800'), ink: token('--ink-900'), cobalt: token('--cobalt-500'), cobaltLight: token('--cobalt-300'),
+      cream: token('--paper-cream'), kraft: token('--paper-kraft'), bark: token('--paper-bark'), terra: token('--paper-terracotta'), ochre: token('--paper-ochre'), sage: token('--paper-sage'), teal: token('--paper-teal'), rose: token('--paper-rose'), night: token('--paper-night'),
+      skin1: token('--skin-1'), skin2: token('--skin-2'), skin3: token('--skin-3'), skin4: token('--skin-4'), hair1: token('--hair-1'), hair2: token('--hair-2'), hair3: token('--hair-3'), hair4: token('--hair-4'),
     };
     let w: World | null = null, dead = false;
     const start = () => {
@@ -67,7 +69,7 @@ export default function Museum({ acts, brand }: { acts: ComponentType[]; brand: 
   const busy = open !== null;
   return (
     <div className="museum">
-      <canvas ref={canvas} className="museum-c" aria-label="A museum hall seen from above. Five lecterns each hold a book; a visitor walks between them." role="img" />
+      <canvas ref={canvas} className="museum-c" aria-label="A museum hall made of paper, seen from above, with paintings, banners and visitors. Five lecterns each hold a book; you walk between them." role="img" />
       <header className="museum-top" inert={busy}>
         <h1><a className="brand" href="#museum">{brand}Underneath</a></h1>
         <a className="museum-page" href="#page">Read it as a page</a>
