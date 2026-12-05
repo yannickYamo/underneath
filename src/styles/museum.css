@@ -67,6 +67,7 @@
   .book { --bh: calc(100svh - 64px); width: calc(100vw - 16px); top: calc(50% + 22px); }
   .book::after { display: none; }
   .book .act > .wrap { padding: var(--space-4) var(--space-4) var(--space-6); }
+  .book .scene, .book #rank .scene { max-height: max(230px, calc(var(--bh) - 96px)); }
   .museum-rail button { padding-right: var(--space-5); }
   .museum-intro { top: 68px; }
 }

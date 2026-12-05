@@ -29,6 +29,7 @@ export class World {
   private heading = -Math.PI / 2;
   private walk = 0;
   private target: THREE.Vector3 | null = null;
+  private path: THREE.Vector3[] = [];        // the corners still to turn on the way to where the visitor was sent
   private goal: number | null = null;        // an exhibit the visitor was sent to
   private keys = new Set<string>();
   private solids: [number, number, number][] = [];
@@ -49,6 +50,9 @@ export class World {
   private raf = 0;
   private last = 0;
   private dirty = true;
+  private budget = 2.3e6;                     // pixels drawn per frame; lowered if this machine cannot keep up
+  private slow = 0;
+  private count = 0;
   private hasMoved = false;
   private down = false;
   private off: (() => void)[] = [];
@@ -60,8 +64,8 @@ export class World {
   constructor(canvas: HTMLCanvasElement, c: Palette, ev: Events, rect: () => Rect | null, reduce: boolean, labels: string[]) {
     this.canvas = canvas; this.c = c; this.ev = ev; this.rect = rect; this.reduce = reduce; this.labels = labels;
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.r.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.r.shadowMap.enabled = true;
+    this.r.shadowMap.autoUpdate = false;
     this.r.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.background = new THREE.Color(c.ground);
     this.materials();
@@ -86,7 +90,7 @@ export class World {
     this.m = {
       stone: std(c.bone), paper: std(c.paper), wall: std(c.paper), concrete: std(c.c200), deep: std(c.c300), base: std(c.c500),
       iron: std(c.g600, { roughness: 0.6, metalness: 0.2 }), dark: std(c.g700), ink: std(c.g800), cobalt: std(c.cobalt, { roughness: 0.6 }),
-      glass: new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.16, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false }),
+      glass: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }), // unlit: a third of the frame otherwise
       shade: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
       line: new THREE.LineBasicMaterial({ color: c.ink, transparent: true, opacity: 0.38 }),
       bar: new THREE.LineBasicMaterial({ color: c.g500, transparent: true, opacity: 0.55 }),
@@ -397,7 +401,7 @@ export class World {
       const p = new THREE.Vector3();
       if (!this.ray.ray.intersectPlane(this.floorPlane, p)) return;
       p.x = Math.max(-HALF_X + 1, Math.min(HALF_X - 1, p.x)); p.z = Math.max(-HALF_Z + 0.9, Math.min(HALF_Z - 0.7, p.z));
-      this.target = p; this.goal = null; this.marker.position.set(p.x, 0.03, p.z); (this.marker.material as THREE.Material).opacity = 0.9;
+      this.walkTo(p); this.goal = null; this.marker.position.set(p.x, 0.03, p.z); (this.marker.material as THREE.Material).opacity = 0.9;
     };
     on(this.canvas, 'pointerdown', (e: PointerEvent) => { this.down = true; this.canvas.setPointerCapture(e.pointerId); aim(e, true); });
     on(this.canvas, 'pointermove', (e: PointerEvent) => { if (this.down && this.goal === null) aim(e, false); });
@@ -408,9 +412,59 @@ export class World {
   /** send the visitor to stand in front of exhibit i; the book opens when they arrive */
   goTo(i: number) {
     if (this.openI !== null) return;
-    this.goal = i; this.armed = true; this.target = new THREE.Vector3(EX_X[i], 0, SPOT_Z); this.keys.clear();
+    const spot = new THREE.Vector3(EX_X[i], 0, SPOT_Z);
+    this.goal = i; this.armed = true; this.keys.clear();
     if (!this.hasMoved) { this.hasMoved = true; this.ev.moved(); }
-    if (this.reduce) { this.pos.copy(this.target); this.heading = Math.PI; }
+    if (this.reduce) { this.pos.copy(spot); this.heading = Math.PI; this.target = spot; this.path = []; } else this.walkTo(spot);
+  }
+
+  /* ---------- finding the way: a straight line when it is clear, else round the benches and plinths ---------- */
+
+  private free(x: number, z: number, pad: number) {
+    if (x < -HALF_X + 0.8 || x > HALF_X - 0.8 || z < -HALF_Z + 0.75 || z > HALF_Z - 0.55) return false;
+    for (const [sx, sz, sr] of this.solids) if (Math.hypot(x - sx, z - sz) < sr + 0.34 + pad) return false;
+    return true;
+  }
+
+  private clear(ax: number, az: number, bx: number, bz: number) {
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2);
+    for (let i = 1; i < n; i++) if (!this.free(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n, -0.02)) return false;
+    return true;
+  }
+
+  private walkTo(to: THREE.Vector3) {
+    this.path = [];
+    this.target = to;
+    if (this.clear(this.pos.x, this.pos.z, to.x, to.z)) return;
+    const G = 0.4, NX = Math.ceil((HALF_X * 2) / G), NZ = Math.ceil((HALF_Z * 2) / G);
+    const cx = (i: number) => -HALF_X + (i + 0.5) * G, cz = (j: number) => -HALF_Z + (j + 0.5) * G;
+    const open = (i: number, j: number) => i >= 0 && j >= 0 && i < NX && j < NZ && this.free(cx(i), cz(j), 0.1);
+    const cell = (x: number, z: number) => { // the nearest open cell
+      const i0 = Math.floor((x + HALF_X) / G), j0 = Math.floor((z + HALF_Z) / G); let best = -1, bd = Infinity;
+      for (let i = i0 - 6; i <= i0 + 6; i++) for (let j = j0 - 6; j <= j0 + 6; j++) if (open(i, j)) { const d = Math.hypot(cx(i) - x, cz(j) - z); if (d < bd) { bd = d; best = i + j * NX; } }
+      return best;
+    };
+    const a = cell(this.pos.x, this.pos.z), b = cell(to.x, to.z);
+    if (a < 0 || b < 0) return;
+    // breadth-first from the far end, so each cell knows its next step towards it
+    const next = new Int32Array(NX * NZ).fill(-1), q = [b]; next[b] = b;
+    for (let h = 0; h < q.length && next[a] < 0; h++) {
+      const c = q[h], i = c % NX, j = (c - i) / NX;
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        if (!di && !dj) continue;
+        const n = i + di + (j + dj) * NX;
+        if (!open(i + di, j + dj) || next[n] >= 0 || (di && dj && !(open(i + di, j) && open(i, j + dj)))) continue;
+        next[n] = c; q.push(n);
+      }
+    }
+    if (next[a] < 0) return;
+    const pts: THREE.Vector3[] = [];
+    for (let c = a; ; c = next[c]) { pts.push(new THREE.Vector3(cx(c % NX), 0, cz(Math.floor(c / NX)))); if (c === b) break; }
+    if (this.free(to.x, to.z, -0.02)) pts.push(to);
+    // keep only the corners: from each point, the farthest one in plain sight
+    const out: THREE.Vector3[] = []; let cur = this.pos;
+    for (let i = 0; i < pts.length; ) { let j = pts.length - 1; while (j > i && !this.clear(cur.x, cur.z, pts[j].x, pts[j].z)) j--; out.push(pts[j]); cur = pts[j]; i = j + 1; }
+    this.target = out.shift() ?? null; this.path = out;
   }
 
   open(i: number) {
@@ -429,6 +483,7 @@ export class World {
     const H = Math.max(27, 16 / asp);
     this.cam.left = (-H * asp) / 2; this.cam.right = (H * asp) / 2; this.cam.top = H / 2; this.cam.bottom = -H / 2;
     this.cam.updateProjectionMatrix();
+    this.r.setPixelRatio(Math.min(window.devicePixelRatio, 1.75, Math.sqrt(this.budget / (w * h))));
     this.r.setSize(w, h, false);
     this.dirty = true;
   }
@@ -437,12 +492,14 @@ export class World {
 
   private frame = (now: number) => {
     this.raf = requestAnimationFrame(this.frame);
-    const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
+    const raw = now - this.last, dt = Math.min(0.1, raw / 1000); this.last = now;
     const t = now / 1000;
     const resting = this.openI !== null && this.o === 1 && this.dir === 1;
     // an open book at rest is drawn once, and again only if the page under it moves
     if (resting && !this.dirty) { const b = this.rect(); if (`${b?.cx},${b?.cy},${b?.w},${b?.h}` === this.laid) return; }
     this.dirty = false;
+    // a machine that stays under 38 frames a second draws fewer pixels
+    if (++this.count > 30) { if (raw > 26) this.slow++; if (this.count === 70) { if (this.slow > 30 && this.budget > 0.9e6) { this.budget *= 0.72; this.resize(); } this.count = 30; this.slow = 0; } }
     if (this.openI === null) this.step(dt);
     this.animateVisitor(dt, t);
     for (const f of this.anim) f(t);
@@ -471,6 +528,8 @@ export class World {
     }
     this.rings.forEach((r, i) => (r.material as THREE.MeshBasicMaterial).color.set(i === this.nearI ? this.c.cobalt : this.c.c500));
     const mm = this.marker.material as THREE.Material; if (mm.opacity > 0) mm.opacity = Math.max(0, mm.opacity - dt * (this.target ? 0.4 : 3));
+    // shadows are redrawn every frame only while something large moves
+    if (this.vel.lengthSq() > 0.002 || this.openI !== null || this.count % 3 === 0) this.r.shadowMap.needsUpdate = true;
     this.r.render(this.scene, this.cam);
   };
 
@@ -499,11 +558,12 @@ export class World {
       want.set(-f * SA + s * CA, 0, -f * CA - s * SA);
     } else if (this.target) {
       want.subVectors(this.target, this.pos); want.y = 0;
+      if (this.path.length && want.length() < 0.45) { this.target = this.path.shift()!; want.subVectors(this.target, this.pos); want.y = 0; }
       if (want.length() < Math.max(0.15, Math.hypot(this.vel.x, this.vel.z) * dt * 1.5)) { this.pos.x = this.target.x; this.pos.z = this.target.z; this.vel.set(0, 0, 0); this.target = null; want.set(0, 0, 0); if (this.goal !== null) { const g = this.goal; this.goal = null; this.heading = Math.PI; this.open(g); return; } }
     }
     const moving = want.lengthSq() > 0;
     if (moving) {
-      const slow = this.target && !this.keys.size ? Math.min(1, want.length() / 1.2 + 0.25) : 1;
+      const slow = this.target && !this.path.length && !this.keys.size ? Math.min(1, want.length() / 1.2 + 0.25) : 1;
       want.normalize().multiplyScalar(6.4 * slow);
       if (!this.hasMoved) { this.hasMoved = true; this.ev.moved(); }
     }

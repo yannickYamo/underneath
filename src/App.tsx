@@ -31,7 +31,9 @@ export default function App() {
     window.addEventListener('hashchange', f);
     return () => window.removeEventListener('hashchange', f);
   }, []);
-  if (museum) return <Suspense fallback={null}><Museum acts={acts} brand={<Brand />} /></Suspense>;
+  // an address that names a machine opens the page at that machine
+  useEffect(() => { if (!museum && location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView(); }, [museum]);
+  if (museum) return <Suspense fallback={<p className="wait">Opening the hall…</p>}><Museum acts={acts} brand={<Brand />} /></Suspense>;
   return (
     <>
       <nav className="nav" aria-label="Machines">

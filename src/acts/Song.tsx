@@ -190,7 +190,7 @@ export default function Song() {
       <Wire pts={[[0, TY + 0.12, 0], [xh, TY + 0.12, 0]]} tone="ink" width={1.4} />
       <Wire pts={[[xh, TY + 0.12, 0], [xh, TY + 0.12, 0.3]]} tone="ink" width={0.8} />
       <Dot at={[xh, TY + 0.12, 0.3]} r={px * 3} tone="ink" />
-      <Label at={[xh, TY + 0.55, 0]} align={hd < 1 ? "start" : "end"} tone="ink" size={px * (narrow ? 11 : 12)}>{`heard ${fmt(hd, 1)} s`}</Label>
+      <Label at={[xh, TY + (xh > TX * 0.62 ? 1.5 : 0.55), 0]} align={hd < 1 ? "start" : "end"} tone="ink" size={px * (narrow ? 11 : 12)}>{`heard ${fmt(hd, 1)} s`}</Label>
     </g>
   );
 
