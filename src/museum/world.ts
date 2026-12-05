@@ -931,6 +931,7 @@ export class World {
     if (this.reduce) { this.o = 1; this.ev.shown(); }
   }
 
+  get isOpen() { return this.openI !== null; }
   close() { if (this.openI === null) return; this.dir = -1; this.armed = false; if (this.reduce) this.o = 0; this.dirty = true; }
 
   private resize() {
@@ -962,6 +963,7 @@ export class World {
       if (this.count === 70) {
         const full = (this.canvas.clientWidth || 1) * (this.canvas.clientHeight || 1) * Math.min(window.devicePixelRatio || 1, 3) ** 2;
         if (this.slow > 30 && this.budget > 1.3e6) { this.budget = Math.max(1.3e6, Math.min(this.budget, full) * 0.74); this.hold = 900; this.resize(); }
+        else if (this.slow > 30 && this.rt && this.rt.samples) { this.rt.samples = 0; this.rt.dispose(); this.hold = 900; } // at the floor and still slow: give up edge smoothing, keep the sharpness
         else if (this.slow < 3 && !this.hold && this.budget < Math.min(full, 8.4e6)) { this.budget *= 1.3; this.hold = 240; this.resize(); }
         this.count = 30; this.slow = 0;
       }
@@ -1044,6 +1046,7 @@ export class World {
     }
     this.vel.x = damp(this.vel.x, want.x, 12, dt); this.vel.z = damp(this.vel.z, want.z, 12, dt);
     this.pos.addScaledVector(this.vel, dt);
+    const at = `${this.pos.x.toFixed(1)},${this.pos.z.toFixed(1)}`; if (this.canvas.dataset.at !== at) this.canvas.dataset.at = at; // where the visitor stands, for tests
     this.pos.x = Math.max(-HALF_X + 0.8, Math.min(HALF_X - 0.8, this.pos.x));
     this.pos.z = Math.max(-HALF_Z + 0.75, Math.min(HALF_Z - 0.55, this.pos.z));
     for (const [sx, sz, sr] of this.solids) {

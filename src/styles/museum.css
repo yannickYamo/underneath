@@ -1,5 +1,6 @@
 /* The museum: a hall drawn in the canvas, and the open book laid over it. */
 .museum { position: fixed; inset: 0; overflow: hidden; background: var(--ground); }
+.museum-c:focus { outline: none; }
 .museum-c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
 
 .museum-top { position: absolute; inset: 0 0 auto 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) max(3vw, 16px); pointer-events: none; }

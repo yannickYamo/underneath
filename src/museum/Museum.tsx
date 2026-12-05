@@ -35,7 +35,7 @@ export default function Museum({ acts, brand, onPage }: { acts: ComponentType[];
       if (dead || !canvas.current) return;
       try { w = new World(canvas.current, c, {
         near: setNear,
-        open: (i) => { history.pushState({ book: i }, ''); back.current = document.activeElement as HTMLElement | null; setLeaving(false); setShown(false); setOpen(i); },
+        open: (i) => { try { history.pushState({ book: i }, ''); } catch { /* a frame that keeps no history: the book still opens and shuts */ } back.current = document.activeElement as HTMLElement | null; setLeaving(false); setShown(false); setOpen(i); },
         shown: () => setShown(true),
         closed: () => { setOpen(null); setLeaving(false); },
         moved: () => setMoved(true),
@@ -48,9 +48,10 @@ export default function Museum({ acts, brand, onPage }: { acts: ComponentType[];
     return () => { dead = true; w?.dispose(); world.current = null; };
   }, [reduce]);
 
-  const shut = useCallback(() => { setLeaving(true); world.current?.close(); }, []);
+  const shut = useCallback(() => { if (!world.current?.isOpen) return; setLeaving(true); world.current.close(); }, []);
   // an open book is one step in the history, so the phone's back button closes it
-  const close = useCallback(() => { if (history.state?.book !== undefined) history.back(); else shut(); }, [shut]);
+  // (the book shuts at once; the step back in history follows, and where a frame swallows it nothing depends on it)
+  const close = useCallback(() => { shut(); try { if (history.state?.book !== undefined) history.back(); } catch { /* no history here */ } }, [shut]);
   useEffect(() => { window.addEventListener('popstate', shut); return () => window.removeEventListener('popstate', shut); }, [shut]);
   useEffect(() => {
     if (open === null) return;
@@ -65,13 +66,21 @@ export default function Museum({ acts, brand, onPage }: { acts: ComponentType[];
   }, [open, shown]);
 
   // the book is shut: hand the keyboard back to where it was
-  useEffect(() => { if (open === null && back.current) { back.current.focus?.(); back.current = null; } }, [open]);
+  // (inside a frame, losing the focused button would otherwise drop the keyboard out of the page: the hall takes it)
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open !== null) { wasOpen.current = true; return; }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    const to = back.current; back.current = null;
+    if (to && to !== document.body && to.isConnected) to.focus?.(); else canvas.current?.focus({ preventScroll: true });
+  }, [open]);
 
   const A = open !== null ? acts[open] : null;
   const busy = open !== null;
   return (
     <div className="museum">
-      <canvas ref={canvas} className="museum-c" aria-label="A museum hall made of paper, seen from above, with paintings, banners and visitors. Five lecterns each hold a book; you walk between them." role="img" />
+      <canvas ref={canvas} className="museum-c" tabIndex={-1} onPointerDown={(e) => e.currentTarget.focus({ preventScroll: true })} aria-label="A museum hall made of paper, seen from above, with paintings, banners and visitors. Five lecterns each hold a book; you walk between them." role="img" />
       <header className="museum-top" inert={busy}>
         <h1><a className="brand" href="#museum">{brand}Underneath</a></h1>
         <a className="museum-page" href="#page" onClick={onPage}><span className="leaves" aria-hidden="true"><i /><i /><i /></span>Read it as a page</a>
