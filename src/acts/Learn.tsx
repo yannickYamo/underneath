@@ -370,8 +370,8 @@ export default function Learn() {
         <Choice label="plant" value={kind} onChange={(v) => setKind(v)} options={[{ v: 0, t: 'Solid' }, { v: 1, t: 'Ring' }]} />
       </>,
       deep: [
-        { say: 'A pin is a point x on the sheet with a label y: 1 for a ring, 0 for a solid head. The network, with all its weights θ, turns the point into one number f, its score. Positive leans ring, negative leans solid.',
-          tex: T`x=(x_1,x_2),\quad y\in\{0,1\},\quad f=f_\theta(x)`,
+        { say: 'A pin is a point x on the sheet with a label y: 1 for a ring, 0 for a solid head. The network, with all its weights θ, turns the point into one number f, its score: hidden units each bend the point through tanh, and the score is a weighted sum of them. Positive leans ring, negative leans solid.',
+          tex: T`\begin{aligned}&x=(x_1,x_2),\quad y\in\{0,1\}\\&f_\theta(x)=w_2\cdot\tanh(W_1x+b_1)+b_2\end{aligned}`,
           live: q ? T`x=(${f(ex.x, 2)},\,${f(ex.y, 2)}),\ \ y=${ex.c},\ \ f=${f(q.f, 2)}` : undefined },
         { say: 'The sigmoid σ squashes any score into a number between 0 and 1, read as the chance that the pin is a ring. A score of 0 gives one half: that is the seam.',
           tex: T`p=\sigma(f)=\frac{1}{1+e^{-f}}`,

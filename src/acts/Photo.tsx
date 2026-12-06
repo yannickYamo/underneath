@@ -129,7 +129,7 @@ export default function Photo() {
   const figs = useMemo(() => {
     if (!L || !A) return null;
     const nA = frob(A), Rk = rebuild(L, kk, m, n);
-    return { nA, e3: energy(L, 3), eK: energy(L, kk), tailK: tail(L, kk), diffK: frobDiff(A, Rk), Rk };
+    return { nA, e1: energy(L, 1), e3: energy(L, 3), eK: energy(L, kk), tailK: tail(L, kk), diffK: frobDiff(A, Rk), Rk };
   }, [L, A, kk]);
   const pct = (x: number, d = 1) => fmt(100 * x, d);
 
@@ -278,7 +278,7 @@ export default function Photo() {
           tex: T`A\in\mathbb R^{m\times n},\qquad mn\ \text{numbers}`, live: T`${m}\times ${n}=${MN.toLocaleString('en')}\ \text{numbers}` },
       ] },
     { title: 'Peel it into layers',
-      body: <p>Any matrix splits into layers. Each is a column times a row, scaled by a <b>weight</b> σ. The weights fall fast: the top three carry {F ? pct(F.e3) : '…'}% of the picture.</p>,
+      body: <p>Any matrix splits into layers. Each is a column times a row, scaled by a <b>weight</b> σ. The weights fall fast: the top three carry {F ? pct(F.e3) : '…'}% of the picture, and {F ? pct(F.e1) : '…'}% is the first alone, which is mostly its overall brightness.</p>,
       sym: T`A=\textstyle\sum_{i=1}^{r}\sigma_i\,u_iv_i^{\top}`,
       figure: Li ? <Outer layer={Li} i={ii} i0={oi} j0={oj} h={4} w={5} at={[pi - oi, pj - oj]} /> : undefined,
       live: L && F ? T`\begin{aligned}&i=${P('i', ii)}:\ \sigma_i=${f(si, 2)},\ \ \tfrac{\sigma_i^2}{\sum_j\sigma_j^2}=${pc(sh)}\%\\&\text{up to layer }${ii}:\ ${pct(upTo)}\%\ \text{of the picture}\end{aligned}` : T`i=${P('i', ii)}`,

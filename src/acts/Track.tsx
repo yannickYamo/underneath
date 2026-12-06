@@ -236,7 +236,7 @@ export default function Track() {
       controls: <>{fChoice}{patChoice}</>,
       deep: [
         { say: 'Depth is time. A shot travels out and back at the speed of light, so the delay of its echo gives the distance.', tex: T`d=\frac{c\,t}{2}`, live: T`${fmt(d, 0)}\text{ m}\ \Longleftrightarrow\ t=${fmt((2e9 * d) / C_LIGHT, 0)}\text{ ns}` },
-        { say: 'The next shot must wait for that echo. Listening out to 250 m allows this many shots a second, and no more. That is the budget N.', tex: T`N=\frac{c}{2\,d_{\max}}`, live: T`\frac{299{,}792{,}458}{2\cdot 250}\approx 600{,}000\ \text{shots/s}` },
+        { say: 'The next shot must wait for that echo. Listening out to 250 m allows one laser this many shots a second, and no more. That is the budget N.', tex: T`N=\frac{c}{2\,d_{\max}}`, live: T`\frac{299{,}792{,}458}{2\cdot 250}\approx 600{,}000\ \text{shots/s}` },
         { say: 'From a pole of height h, the feet of a person d metres away sit at one angle below the horizon and the head, H higher, at another.', tex: T`\theta_{\text{feet}}=\arctan\frac{h}{d},\qquad \theta_{\text{head}}=\arctan\frac{h-H}{d}` },
         { say: 'The person spans the difference. Far away it shrinks like one over the distance.', tex: T`L(d)=\arctan\frac{H\,d}{d^{2}+h(h-H)}\ \approx\ \frac{H}{d}`, live: T`L=${deg(L)}^\circ\ \text{at}\ ${fmt(d, 0)}\text{ m}` },
         { say: 'Rows sit Δθ apart, so the count is the whole part of L/Δθ, or one more when the rows fall well.', tex: T`n\in\Big\{\Big\lfloor \frac{L}{\Delta\theta}\Big\rfloor,\ \Big\lfloor \frac{L}{\Delta\theta}\Big\rfloor+1\Big\}`, live: T`L/\Delta\theta=${fmt(L / rb, 2)}` },
@@ -247,10 +247,10 @@ export default function Track() {
     },
     {
       title: 'Predict, then correct',
-      body: <p>Between detections, the filter moves the walker on at their last speed, and its doubt grows. Each detection pulls the guess back, harder when the doubt is large. The cobalt ring holds the walker 95% of the time.</p>,
+      body: <p>Between detections, the filter moves the walker on at their last speed, and its doubt grows. Each detection pulls the guess back, harder when the doubt is large. The cobalt ring is where the filter is 95% sure the walker stands.</p>,
       sym: T`\begin{aligned}&\hat x^-=F\hat x,\quad P^-=FPF^{\top}+Q\\& K=P^-H^{\top}\big(HP^-H^{\top}+R\big)^{-1}\end{aligned}`,
       figure: Pm,
-      live: T`\begin{aligned}&q=${P('q', fmt(S.q, 2))},\ \sigma=${P('s', fmt(S.sz, 2))}\text{ m}\\&\Rightarrow K=${fmt(S.K, 2)},\ \text{error }${fmt(S.rms(), 2)}\text{ m}\end{aligned}`,
+      live: T`\begin{aligned}&q=${P('q', fmt(S.q, 2))},\ \sigma=${P('s', fmt(S.sz, 2))}\text{ m}\\&\Rightarrow K=${fmt(S.K, 2)},\ \text{error }${Number.isFinite(S.rms()) ? T`${fmt(S.rms(), 2)}\text{ m}` : T`\text{—}`}\end{aligned}`,
       params: { q: pq, s: ps },
       controls: <>
         <Param label="how erratic people are, q" value={S.q} min={0.05} max={3} step={0.05} onChange={pq.set} format={(v) => `${fmt(v, 2)} m²/s³`} />
