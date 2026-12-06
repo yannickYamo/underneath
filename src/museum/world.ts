@@ -91,6 +91,10 @@ export class World {
   private cap = Infinity; private capAge = 0; // a pixel count this machine could not hold, and how long ago
   private pace = 34;                          // the shortest gap between frames seen: the display's own beat
   private ringI: number | null = -1;
+  private wasBusy = false;
+  private whirl = 0;                          // the clock's hands, set spinning
+  private sayT = 0;
+  private tilts: { g: THREE.Group; a: number; v: number }[] = [];
   private sec = -1;
   private aimT = 0;
   private grid: Uint8Array | null = null;
@@ -110,7 +114,7 @@ export class World {
   private goal: number | null = null;        // an exhibit the visitor was sent to
   private keys = new Set<string>();
   private solids: [number, number, number][] = [];
-  private rings: THREE.Mesh[] = [];
+  private rings: THREE.Group[] = [];
   private ribbons: THREE.Mesh[] = [];
   private laid = '';                          // where the open book was last drawn
   private books: { g: THREE.Group; hinge: THREE.Group; p0: THREE.Vector3; q0: THREE.Quaternion; parts: THREE.Mesh[] }[] = [];
@@ -330,6 +334,17 @@ export class World {
       seg.push(x, a[0], a[1], x, b[0], b[1]);
     }
     for (let j = 9; j < 16; j++) { const [y, z] = this.arc((Math.PI * j) / 16); seg.push(-HALF_X, y, z, HALF_X, y, z); }
+    { // every bar of the glazing throws its line on the floor, over the whole vault: the shadow of a glass roof
+      const pos: number[] = [], W = 0.06;
+      const quad = (a: number[], b: number[], c: number[], d: number[]) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+      for (let x = -HALF_X; x <= HALF_X + 1e-6; x += BAY / 3) for (let i = 0; i < 28; i++) {
+        const a = this.arc(Math.PI * (i / 28)), b = this.arc(Math.PI * ((i + 1) / 28));
+        quad([x - W, a[0], a[1]], [x + W, a[0], a[1]], [x + W, b[0], b[1]], [x - W, b[0], b[1]]);
+      }
+      for (let j = 1; j < 16; j++) { const [y, z] = this.arc((Math.PI * j) / 16); quad([-HALF_X, y, z - W], [HALF_X, y, z - W], [HALF_X, y, z + W], [-HALF_X, y, z + W]); }
+      const lat = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
+      lat.castShadow = true; lat.frustumCulled = false; lat.userData.live = true; this.scene.add(lat);
+    }
     const bars = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(seg, 3)), this.m.bar);
     this.scene.add(bars);
     const glass = new THREE.Mesh(new THREE.CylinderGeometry(HALF_Z, HALF_Z, HALF_X * 2, 40, 1, true, Math.PI, Math.PI / 2), this.m.glass);
@@ -358,6 +373,7 @@ export class World {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(CR, 0.13, 10, 72), this.m.iron); ring.castShadow = true;
     const inner = new THREE.Mesh(new THREE.TorusGeometry(CR * 0.78, 0.035, 8, 72), this.m.iron);
     clock.add(face, ring, inner);
+    this.toy(face, () => { if (this.reduce || this.whirl > 0) return; this.whirl = 1; this.say('The clock checks itself, and finds the hour again.'); });
     for (let h = 0; h < 12; h++) {
       const a = (h / 12) * Math.PI * 2, big = h % 3 === 0;
       const tick = new THREE.Mesh(new THREE.BoxGeometry(big ? 0.13 : 0.07, big ? 0.62 : 0.4, 0.05), this.m.dark);
@@ -375,8 +391,9 @@ export class World {
 
   private setClock() {
     const d = new Date(), m = d.getMinutes() + d.getSeconds() / 60, h = (d.getHours() % 12) + m / 60;
-    this.hands[0].rotation.z = -(h / 12) * Math.PI * 2;
-    this.hands[1].rotation.z = -(m / 60) * Math.PI * 2;
+    const w = this.whirl > 0 ? (1 - (1 - this.whirl) ** 3) : 0; // wound forward, easing back onto the true time
+    this.hands[0].rotation.z = -(h / 12) * Math.PI * 2 - w * Math.PI * 4;
+    this.hands[1].rotation.z = -(m / 60) * Math.PI * 2 - w * Math.PI * 16;
   }
 
   private furniture() {
@@ -521,8 +538,14 @@ export class World {
     const top = this.box(2.0, 0.07, 1.95, this.m.dark, x, 1.16, LECT_Z); top.rotation.x = Math.PI / 2 - 1.08;
     this.solids.push([x, LECT_Z, 0.95]);
     // the ring to stand in
-    const ring = new THREE.Mesh(new THREE.RingGeometry(RING - 0.07, RING, 64), new THREE.MeshBasicMaterial({ color: c.c500 }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(x, 0.02, SPOT_Z); this.scene.add(ring); this.rings.push(ring);
+    const zone = new THREE.Group(); zone.rotation.x = -Math.PI / 2; zone.position.set(x, 0.02, SPOT_Z);
+    const zm = (o: number) => new THREE.MeshBasicMaterial({ color: c.cobalt, transparent: true, opacity: o, depthWrite: false });
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(RING - 0.14, 48), zm(0.1));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(RING - 0.14, RING, 64), zm(0.7)); ring.position.z = 0.004;
+    const marks = new THREE.Group(); marks.position.z = 0.004;
+    for (let q = 0; q < 16; q++) { const a = (q / 16) * Math.PI * 2, d = new THREE.Mesh(new THREE.RingGeometry(RING + 0.12, RING + 0.2, 6, 1, a, 0.2), ring.material); marks.add(d); }
+    zone.add(disc, ring, marks); this.scene.add(zone); this.rings.push(zone);
+    if (!this.reduce) this.anim.push((t) => { marks.rotation.z = t * 0.25; if (this.nearI === i) { const s = 1 + 0.035 * Math.sin(t * 4.2); zone.scale.set(s, s, 1); } else if (zone.scale.x !== 1) zone.scale.set(1, 1, 1); });
     // the book
     const g = new THREE.Group(), hinge = new THREE.Group(), parts: THREE.Mesh[] = [];
     const part = (geo: THREE.BufferGeometry, mat: THREE.Material, to: THREE.Object3D, px: number, pz: number) => { const mesh = new THREE.Mesh(geo, mat); mesh.position.set(px, 0, pz); mesh.castShadow = true; to.add(mesh); parts.push(mesh); return mesh; };
@@ -727,7 +750,16 @@ export class World {
     const mat = new THREE.MeshLambertMaterial({ map: t }); if (lit) { mat.emissive.set('#ffffff'); mat.emissiveMap = t; mat.emissiveIntensity = lit; }
     const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); pic.position.z = 0.065; pic.receiveShadow = true;
     g.add(f, pic); this.scene.add(g);
+    // a tap sets it swinging on its nail; it hangs from the top of the frame, and comes straight again
+    if (!this.reduce) {
+      const piv = new THREE.Group(); piv.position.set(x, y + h / 2 + 0.15, z); g.position.set(0, -h / 2 - 0.15, 0); this.scene.remove(g); piv.add(g); this.scene.add(piv);
+      piv.userData.live = true; f.castShadow = false;
+      const q = { g: piv, a: 0, v: 0 }; this.tilts.push(q);
+      this.toy(f, () => { q.v += (this.rnd() < 0.5 ? -1 : 1) * 1.5; this.say('A little crooked. It straightens itself.'); });
+      this.toy(pic, f.userData.tap as () => void);
+    }
   }
+  private say(s: string) { this.sayT = 3.2; this.ev.hint(s); }
 
   private art() {
     const m = this.m, k = this.k, n = Math.round((HALF_X * 2) / BAY);
@@ -851,8 +883,9 @@ export class World {
     const on = <K extends keyof WindowEventMap>(t: EventTarget, k: K | string, f: (e: never) => void, o?: AddEventListenerOptions) => { t.addEventListener(k, f as EventListener, o); this.off.push(() => t.removeEventListener(k, f as EventListener, o)); };
     const KEYS: Record<string, string> = { ArrowUp: 'u', ArrowDown: 'd', ArrowLeft: 'l', ArrowRight: 'r', KeyW: 'u', KeyS: 'd', KeyA: 'l', KeyD: 'r' };
     on(window, 'keydown', (e: KeyboardEvent) => {
-      if (this.openI !== null || e.metaKey || e.ctrlKey || e.altKey) return;
+      if ((this.openI !== null && this.dir !== -1) || e.metaKey || e.ctrlKey || e.altKey) return; // a book that is closing no longer owns the keys
       const k = KEYS[e.key] ?? KEYS[e.code];
+      if (k && this.openI !== null) { this.keys.add(k); e.preventDefault(); return; }
       if (k) { this.keys.add(k); this.target = null; this.goal = null; this.after = null; e.preventDefault(); }
       else if ((e.key === 'Enter' || e.key === ' ') && (this.nearI !== null || this.puss.near) && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) { e.preventDefault(); if (this.nearI !== null) this.open(this.nearI); else this.pet(); }
     });
@@ -993,7 +1026,10 @@ export class World {
     const rising = this.unfold(dt);
     this.animateVisitor(dt);
     for (const f of this.anim) f(t);
-    if (Math.floor(t) !== this.sec) { this.sec = Math.floor(t); this.setClock(); }
+    if (this.whirl > 0) { this.whirl = Math.max(0, this.whirl - dt / 2.6); this.setClock(); }
+    else if (Math.floor(t) !== this.sec) { this.sec = Math.floor(t); this.setClock(); }
+    if (this.sayT > 0 && (this.sayT -= dt) <= 0) this.ev.hint(null);
+    for (const q of this.tilts) if (q.a || q.v) { q.v += (-38 * q.a - 2.6 * q.v) * dt; q.a += q.v * dt; if (Math.abs(q.a) < 0.002 && Math.abs(q.v) < 0.01) q.a = q.v = 0; q.g.rotation.z = q.a; }
     // the camera follows, a little ahead of the hall's middle line
     const half = (this.span * this.cam.aspect) / 2, reach = Math.max(0, HALF_X + 2 - half * 0.72);
     const tx = Math.max(-reach, Math.min(reach, this.pos.x + this.vel.x * 0.5)), tz = this.pos.z * 0.4 - 1.4;
@@ -1017,11 +1053,11 @@ export class World {
         this.setHinge(this.openI, 0); this.openI = null; this.ev.closed();
       }
     }
-    if (this.ringI !== this.nearI) { this.ringI = this.nearI; this.rings.forEach((r, i) => (r.material as THREE.MeshBasicMaterial).color.set(i === this.nearI ? this.c.cobalt : this.c.c500)); }
+    if (this.ringI !== this.nearI) { this.ringI = this.nearI; this.rings.forEach((r, i) => { const on = i === this.nearI; ((r.children[0] as THREE.Mesh).material as THREE.Material).opacity = on ? 0.24 : 0.1; ((r.children[1] as THREE.Mesh).material as THREE.Material).opacity = on ? 1 : 0.7; }); }
     const mm = this.marker.material as THREE.Material; if (mm.opacity > 0) mm.opacity = Math.max(0, mm.opacity - dt * (this.target ? 0.4 : 3));
-    // shadows are redrawn every frame only while something large moves
+    // shadows are drawn again only when something comes to rest: a shadow never trembles
     if (this.settle > 0) { this.settle -= dt; if ((this.look += dt) > 0.6) { this.look = 0; this.gather(); } }
-    if (this.openI !== null || rising) this.bake = 2;
+    const busy = this.openI !== null || rising; if (busy !== this.wasBusy) { this.wasBusy = busy; this.bake = 3; }
     if (this.bake > 0) { this.bake--; this.r.shadowMap.needsUpdate = true; }
     if (!this.rt) { this.r.render(this.scene, this.cam); return; }
     // through the lens: sharp where the visitor stands, soft in front and behind; with a book open, sharp on the book and the hall falls away

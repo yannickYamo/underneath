@@ -80,3 +80,4 @@
 .museum-page:hover .leaves i { animation-duration: 1.5s; }
 @media (prefers-reduced-motion: reduce) { .leaves i { animation: none; } .leaves i:nth-child(1) { transform: rotateY(-40deg); } }
 @media (max-width: 900px) { .museum-page { font-size: 14px; padding: 0 12px 0 10px; box-shadow: 3px 3px 0 var(--text); } }
+.museum-c:focus { outline: none; }

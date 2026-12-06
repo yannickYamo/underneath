@@ -77,14 +77,15 @@ export default function Museum({ acts, brand, onPage }: { acts: ComponentType[];
     if (!wasOpen.current) return;
     wasOpen.current = false;
     const to = back.current; back.current = null;
-    if (to && to !== document.body && to !== canvas.current && to.isConnected) to.focus?.(); else rail.current?.querySelectorAll('button')[was.current]?.focus({ preventScroll: true });
+    try { window.focus(); } catch { /* not ours to take */ }
+    if (to && to !== document.body && to !== canvas.current && to.isConnected && !to.closest('.museum-rail')) to.focus?.(); else canvas.current?.focus({ preventScroll: true }); // the hall itself takes the keys: arrows walk at once
   }, [open]);
 
   const A = open !== null ? acts[open] : null;
   const busy = open !== null;
   return (
     <div className="museum">
-      <canvas ref={canvas} className="museum-c" aria-label="A museum hall made of paper, seen from above, with paintings, banners and visitors. Five lecterns each hold a book; you walk between them." role="img" />
+      <canvas tabIndex={-1} onPointerDown={(e) => e.currentTarget.focus({ preventScroll: true })} ref={canvas} className="museum-c" aria-label="A museum hall made of paper, seen from above, with paintings, banners and visitors. Five lecterns each hold a book; you walk between them." role="img" />
       <header className="museum-top" inert={busy}>
         <h1><a className="brand" href="#museum">{brand}Underneath</a></h1>
         <a className="museum-page" href="#page" onClick={onPage}><span className="leaves" aria-hidden="true"><i /><i /><i /></span>Read it as a page</a>
