@@ -4,13 +4,13 @@
 
 **[Open it →](https://yannickyamo.github.io/underneath/)**
 
-![The museum: a paper hall of iron and glass with paintings, banners and visitors, and five books on lecterns](docs/museum.png)
+![The museum: a paper hall of iron and glass with paintings, banners and visitors, and five books on lecterns](docs/museum.webp)
 
 ## A museum you walk through
 
 The site opens in a hall of iron and glass, made of paper: printed card walls, paintings in the gallery, bunting under the roof, and cut-out visitors strolling past. Round it, printed fainter on the same page, are a formal garden with a basin of toy boats, a street, and a row of Paris buildings; everything folds up off the page as you come level with it. There is a cat to stroke (it will follow you), pigeons that scatter, and a balloon that gets away if you tap it. You walk one of the visitors through the hall with the arrow keys, or by pressing on the floor. Each of the five machines is a book on a lectern. Stop in front of one and the book lifts, turns to you and opens: the machine is on the left page, its steps on the right, and everything on both pages can be moved.
 
-![A book open in the hall: the machine on the left page, its steps on the right](docs/museum-book.png)
+![A book open in the hall: the machine on the left page, its steps on the right](docs/museum-book.webp)
 
 Prefer to scroll? **Read it as a page** in the top corner shows the same five machines one under the other.
 
@@ -35,27 +35,27 @@ Some of it comes from work I have done in the past, the rest from things I alway
 ### 01 · The song
 Scrub through the sound, keep its peaks, pair them into fingerprints, and watch the votes pile up on one song.
 
-![The song: peaks kept on a landscape of sound](docs/song.png)
+![The song: peaks kept on a landscape of sound](docs/song.webp)
 
 ### 02 · The rank
 Tap two towers to add or cut a link. The city re-ranks at once.
 
-![The rank: a city of pages, sized by their share of visitors](docs/rank.png)
+![The rank: a city of pages, sized by their share of visitors](docs/rank.webp)
 
 ### 03 · The photo
 Peel a photo into layers and choose how many to keep. Drop in a photo of your own.
 
-![The photo: a picture rebuilt from its heaviest layers](docs/photo.png)
+![The photo: a picture rebuilt from its heaviest layers](docs/photo.webp)
 
 ### 04 · The track
 Move the walker, raise the pole, park a bus in the way, and change how the laser rows are spaced.
 
-![The track: a lidar on a pole, its rows matched to distance](docs/track.png)
+![The track: a lidar on a pole, its rows matched to distance](docs/track.webp)
 
 ### 05 · The network
 Plant examples of two kinds and watch a small network find the rule that separates them.
 
-![The network: examples on a sheet above the landscape it rolls down](docs/learn.png)
+![The network: examples on a sheet above the landscape it rolls down](docs/learn.webp)
 
 ## What you can do in each one
 
@@ -64,7 +64,7 @@ Plant examples of two kinds and watch a small network find the rule that separat
 - **Go deeper.** Each step opens into its full derivation, one line at a time, still running on your numbers.
 - **Read what your experiment came to.** Every machine closes with a plain account of the set-up you chose and what it did, which rewrites itself as you change things.
 
-![The close of the song machine: your set-up, the figures it produced, and why](docs/conclusion.png)
+![The close of the song machine: your set-up, the figures it produced, and why](docs/conclusion.webp)
 
 ## How it is made
 

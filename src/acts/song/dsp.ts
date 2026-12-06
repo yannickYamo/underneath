@@ -95,7 +95,14 @@ export function hashes(pk: Peak[], P: Params): Hash[] {
   return out;
 }
 
-export const TUNES = NAMES.map((_, k) => synth(k));
+/* the tunes are written the first time each is asked for; `warm` writes them one at a time while the browser is idle */
+const written: Float32Array[] = [];
+const tuneOf = (k: number) => (written[k] ??= synth(k));
+export function warm() {
+  const idle: (f: () => void) => void = typeof requestIdleCallback === 'function' ? (f) => requestIdleCallback(f) : (f) => setTimeout(f, 30);
+  const next = (k: number) => { if (k < NAMES.length) idle(() => { tuneOf(k); next(k + 1); }); };
+  next(0);
+}
 type Lib = { map: Map<number, { tune: number; t: number }[]>; frames: number; size: number };
 const libs = new Map<string, Lib>(), specs = new Map<string, Spec>(), cands = new Map<string, Peak[]>(); // the tunes' summits do not depend on the star budget: found once per slice length
 /** The fingerprint library of the four tunes, built with the same knobs as the snippet (cached per setting). */
@@ -104,7 +111,7 @@ export function library(P: Params): Lib {
   let L = libs.get(key);
   if (!L) {
     const map = new Map<number, { tune: number; t: number }[]>(); let frames = 0, size = 0;
-    TUNES.forEach((x, tune) => {
+    NAMES.map((_, k) => tuneOf(k)).forEach((x, tune) => {
       const sk = `${tune},${P.N},${P.hop}`; let sp = specs.get(sk); if (!sp) specs.set(sk, (sp = spectro(x, P.N, P.hop))); frames = sp.M;
       const ck = `${sk},${P.dk},${P.dm}`; let cd = cands.get(ck); if (!cd) cands.set(ck, (cd = summits(sp, P)));
       for (const f of hashes(keep(cd, sp.M, P), P)) { let a = map.get(f.h); if (!a) map.set(f.h, (a = [])); a.push({ tune, t: f.t }); size++; }
@@ -126,7 +133,7 @@ export type Snippet = { P: Params; tune: number; start: number; noise: number; x
 
 /** `snipS` seconds of `tune` from sample `start`, mixed with bar noise (voices as broadband hiss, glasses as clinks). */
 export function makeSnippet(tune: number, start: number, noise: number, P: Params = DEFAULTS): Snippet {
-  const src = TUNES[tune], n = P.snipS * SR, clean = src.slice(start, start + n);
+  const src = tuneOf(tune), n = P.snipS * SR, clean = src.slice(start, start + n);
   let e = 0; for (const v of clean) e += v * v; const rms = Math.sqrt(e / n);
   const r = rng(7 + start), x = new Float32Array(n);
   for (let i = 0; i < n; i++) x[i] = 0.7 * clean[i] + noise * 1.6 * rms * r.gauss();

@@ -23,15 +23,21 @@
 
 /* the weights as a falling staircase; the kept ones in cobalt */
 .ph-stairs { width: 100%; }
-.ph-stairs-p { position: relative; height: 76px; border-bottom: 1px solid var(--line-strong); cursor: ew-resize; touch-action: pan-y; }
+.ph-stairs-p { position: relative; height: 104px; border: 1px solid var(--line); border-bottom-color: var(--line-strong); background: var(--raised); cursor: ew-resize; touch-action: pan-y; }
 .ph-stairs-p svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transition: clip-path 200ms var(--ease-out); }
 .ph-stairs-p path { vector-effect: non-scaling-stroke; fill: none; stroke: none; }
-.ph-stairs-p .all .l { stroke: var(--text); stroke-width: 1; }
+.ph-stairs-p .all .a { fill: color-mix(in srgb, var(--text) 5%, transparent); }
+.ph-stairs-p .all .l { stroke: var(--text); stroke-width: 1.2; stroke-linejoin: round; }
 .ph-stairs-p .gone .a { fill: color-mix(in srgb, var(--text) 12%, transparent); }
-.ph-stairs-p .kept .a { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
-.ph-stairs-p .kept .l { stroke: var(--accent); stroke-width: 1.6; }
-.ph-stairs-k { position: absolute; top: -4px; bottom: 0; width: 0; border-left: 1px dashed var(--accent); transition: left 200ms var(--ease-out); pointer-events: none; }
-.ph-stairs-k b { position: absolute; top: 0; left: 6px; white-space: nowrap; font: 400 11px var(--font-mono); color: var(--accent-text); }
+.ph-stairs-p .kept .a { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+.ph-stairs-p .kept .l { stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; }
+/* dotted rules on whole powers of ten and on the quarters, each power named at the right edge */
+.ph-stairs-g { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dotted color-mix(in srgb, var(--line-strong) 70%, transparent); pointer-events: none; }
+.ph-stairs-g i { position: absolute; right: 4px; top: -13px; font: normal 9.5px var(--font-mono); color: var(--text-quiet); }
+.ph-stairs-v { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dotted color-mix(in srgb, var(--line-strong) 70%, transparent); pointer-events: none; }
+.ph-stairs-k { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--accent); transition: left 200ms var(--ease-out); pointer-events: none; }
+.ph-stairs-k b { position: absolute; top: 5px; left: 6px; padding: 1px 5px; white-space: nowrap; font: 500 10px var(--font-mono); color: var(--accent-text); background: var(--raised); border: 1px solid var(--accent); border-radius: var(--radius); }
 .ph-stairs-k.flip b { left: auto; right: 6px; }
-.ph-stairs-x { display: flex; justify-content: space-between; margin-top: 4px; font: 11px var(--font-mono); color: var(--text-quiet); }
+.ph-stairs-x { display: flex; justify-content: space-between; margin-top: 5px; font: 10.5px var(--font-mono); color: var(--text-quiet); font-variant-numeric: tabular-nums; }
+.ph-stairs-s { font-size: 9.5px; font-weight: 500; letter-spacing: 0.07em; text-transform: uppercase; }
 .ph-stairs-n { margin: 6px 0 0; font: 12px/1.5 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-quiet); }

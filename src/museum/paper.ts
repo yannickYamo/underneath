@@ -12,9 +12,14 @@ const disc = (g: G, x: number, y: number, r: number, ry = r) => { g.beginPath();
 const pill = (g: G, x: number, y: number, w: number, h: number, r: number) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
 
 /** the tooth of the paper: pale and dark flecks, only where ink already lies */
+let tile: HTMLCanvasElement | null = null; // one small sheet of flecks, laid over each drawing at a different place
 function fleck(g: G, w: number, h: number, rnd: () => number, n = (w * h) / 26) {
-  g.save(); g.globalCompositeOperation = 'source-atop';
-  for (let i = 0; i < n; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(255,248,230,0.13)' : 'rgba(70,45,20,0.09)'; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2.2, 1 + rnd() * 1.4); }
+  if (!tile) {
+    tile = sheet(256, 256); const q = tile.getContext('2d')!, r = rng(9);
+    for (let i = 0; i < (256 * 256) / 26; i++) { q.fillStyle = r() < 0.5 ? 'rgba(255,248,230,0.13)' : 'rgba(70,45,20,0.09)'; q.fillRect(r() * 256, r() * 256, 1 + r() * 2.2, 1 + r() * 1.4); }
+  }
+  g.save(); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = Math.min(1, (n * 26) / (w * h));
+  g.translate(-rnd() * 256, -rnd() * 256); g.fillStyle = g.createPattern(tile, 'repeat')!; g.fillRect(0, 0, w + 256, h + 256);
   g.restore();
 }
 
@@ -334,7 +339,7 @@ export const chair = (k: Ink, col: string) => cut(90, 110, 6, (g) => {
 }, 3, k.bark);
 
 /** the front of a Paris building, 512 square: a shop floor, four floors of tall windows, two with a long balcony */
-export function facade(style: number, k: Ink, wall: string) {
+function facade(style: number, k: Ink, wall: string) {
   const c = sheet(512, 512), g = c.getContext('2d')!, r = rng(60 + style), bays = style === 1 ? 6 : 5, bw = 512 / bays;
   g.fillStyle = wall; g.fillRect(0, 0, 512, 512);
   g.fillStyle = 'rgba(90,60,30,0.07)'; for (let y = 0; y < 400; y += 16) g.fillRect(0, y, 512, 1.5);     // courses of stone
@@ -368,22 +373,13 @@ export function facade(style: number, k: Ink, wall: string) {
 }
 
 /** one side of a zinc roof: three dormer windows */
-export function roof(k: Ink) {
-  const c = sheet(256, 96), g = c.getContext('2d')!, r = rng(77);
-  g.fillStyle = k.zinc; g.fillRect(0, 0, 256, 96);
-  g.fillStyle = 'rgba(20,14,10,0.1)'; for (let x = 0; x < 256; x += 18) g.fillRect(x, 0, 1.5, 96);
-  for (const x of [44, 128, 212]) { g.fillStyle = k.cream; g.beginPath(); g.roundRect(x - 17, 30, 34, 50, [14, 14, 0, 0]); g.fill(); g.fillStyle = k.night; g.beginPath(); g.roundRect(x - 11, 38, 22, 42, [9, 9, 0, 0]); g.fill(); g.fillStyle = k.cream; g.fillRect(x - 1, 38, 2, 42); }
-  fleck(g, 256, 96, r, 900);
-  return c;
-}
-
 /** a paper scroll with one line of mathematics on it; `^` raises what follows up to the next space */
 export function scroll(text: string, k: Ink) {
   const c = sheet(760, 200), g = c.getContext('2d')!, r = rng(text.length);
   g.fillStyle = k.cream; g.fillRect(0, 0, 760, 200);
   g.fillStyle = k.terra; g.fillRect(0, 0, 760, 14); g.fillRect(0, 186, 760, 14);
   const parts = text.split(/(\^\S+)/).filter(Boolean).map((t) => (t[0] === '^' ? { t: t.slice(1), up: true } : { t, up: false }));
-  const font = (up: boolean) => `italic 600 ${up ? 70 : 116}px "KaTeX_Main", "Cambria Math", Georgia, "Times New Roman", serif`;
+  const font = (up: boolean) => `italic 700 ${up ? 70 : 116}px "KaTeX_Main", "Cambria Math", Georgia, "Times New Roman", serif`;
   let wd = 0; for (const q of parts) { g.font = font(q.up); wd += g.measureText(q.t).width; }
   const fit = Math.min(1, 690 / wd); g.translate(380, 110); g.scale(fit, fit); g.translate(-380, -110); // a long line is set smaller, never cut
   let x = 380 - wd / 2; g.fillStyle = k.ink; g.textBaseline = 'alphabetic';

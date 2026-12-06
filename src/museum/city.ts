@@ -6,10 +6,9 @@ import { block, boat, car, chair, lamp as lampCut, person, rng, tree, type Ink, 
 
 export type Kit = {
   scene: THREE.Scene; m: Record<string, THREE.Material>; k: Ink; c: Record<string, string>; reduce: boolean; iron: string;
-  box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, edge?: boolean): THREE.Mesh;
+  box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh;
   card(cv: HTMLCanvasElement, w: number, h: number, x: number, y: number, z: number, turn?: number): { g: THREE.Group; mesh: THREE.Mesh };
   pop(o: THREE.Object3D, x: number, how: 'fold' | 'rise', reach?: number): void;
-  paper<T extends THREE.Material>(mat: T, tooth?: boolean | 'local'): T;
   anim: ((t: number) => void)[];
 };
 
@@ -30,7 +29,7 @@ export function city(w: Kit) {
   for (let i = 0; i < 6; i++) flat(0.75, 3.4, m.cream, 34.4 + i * 1.3, 0.4, 0.012);                    // the crossing at the door
   for (let z = -100; z < 100; z += 5) if (Math.abs(z - 0.4) > 4 && Math.abs(z + 21.5) > 5) flat(0.16, 1.8, m.cream, 37.7, z, 0.012);
   for (let x = -100; x < 100; x += 5) if (Math.abs(x - 37.7) > 5 && Math.abs(x + 37) > 5) flat(1.8, 0.16, m.cream, x, -21.5, 0.014);
-  for (let i = 0; i < 3; i++) { const h = 0.8 - 0.3 * i; w.box(0.8, h, 9, m.cream, 29.7 + 0.8 * i, G + h / 2, 0.4, true); } // steps down to the street
+  for (let i = 0; i < 3; i++) { const h = 0.8 - 0.3 * i; w.box(0.8, h, 9, m.cream, 29.7 + 0.8 * i, G + h / 2, 0.4); } // steps down to the street
 
   /* the buildings: stage flats cut along the roofline, two rows deep so they slide past each other as the camera moves */
   const walls = [k.cream, c.bone, c.paper], flats = [0, 1, 2, 3, 4, 5].map((i) => block(i % 3, k, walls[(i + (i > 2 ? 1 : 0)) % 3], 400 + i));
@@ -57,7 +56,8 @@ export function city(w: Kit) {
   });
   const lawn = (x0: number, x1: number, z0: number, z1: number) => {
     const s = new THREE.Shape(), rr = 1.6; s.moveTo(x0 + rr, z0); s.lineTo(x1 - rr, z0); s.quadraticCurveTo(x1, z0, x1, z0 + rr); s.lineTo(x1, z1 - rr); s.quadraticCurveTo(x1, z1, x1 - rr, z1); s.lineTo(x0 + rr, z1); s.quadraticCurveTo(x0, z1, x0, z1 - rr); s.lineTo(x0, z0 + rr); s.quadraticCurveTo(x0, z0, x0 + rr, z0);
-    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(s), m.sage); mesh.rotation.x = Math.PI / 2; mesh.position.y = G + 0.01; mesh.receiveShadow = true; (mesh.material as THREE.Material).side = THREE.DoubleSide; scene.add(mesh);
+    const lg = new THREE.ShapeGeometry(s); lg.rotateX(Math.PI / 2); lg.scale(1, 1, 1); { const ix = lg.index!; for (let q = 0; q < ix.count; q += 3) { const b = ix.getX(q + 1); ix.setX(q + 1, ix.getX(q + 2)); ix.setX(q + 2, b); } } lg.computeVertexNormals(); // turned face up
+    const mesh = new THREE.Mesh(lg, m.sage); mesh.position.y = G + 0.01; mesh.receiveShadow = true; scene.add(mesh);
     const beds = [m.terra, m.rose, m.ochre];
     for (let x = x0 + 2.2; x < x1 - 1.6; x += 2.1) for (const z of [z0 + 0.9, z1 - 0.9]) solid(new THREE.CylinderGeometry(0.42, 0.42, 0.14, 9), beds[Math.floor(r() * 3)], x, 0.07, z);
   };
@@ -70,7 +70,7 @@ export function city(w: Kit) {
   const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
   const walker = (view: Person['view'], p: Partial<Person> = {}) => person({ view, coat: pick(coat), legs: pick(legs), skin: pick(skin), hair: pick(hair), style: Math.floor(r() * 5), print: pick([undefined, undefined, 'stripe', 'dot', 'check'] as const), ...p }, k, Math.floor(r() * 9999));
   const stone = person({ view: 'front', coat: k.cream, legs: k.cream, skin: k.cream, hair: k.kraft, style: 3, dress: true }, k, 3);
-  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.5, x = BX + 8.3 * Math.cos(a), z = BZ + 7.3 * Math.sin(a); if (z < 10.4) continue; const ped = w.box(0.9, 1.1, 0.9, m.cream, x, G + 0.55, z, true); ped.castShadow = false; w.pop(ped, x, 'rise', 30); stand(stone, 1.15, 2.3, x, z, 30, 1.1); }
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.5, x = BX + 8.3 * Math.cos(a), z = BZ + 7.3 * Math.sin(a); if (z < 10.4) continue; const ped = w.box(0.9, 1.1, 0.9, m.cream, x, G + 0.55, z); ped.castShadow = false; w.pop(ped, x, 'rise', 30); stand(stone, 1.15, 2.3, x, z, 30, 1.1); }
   const seat = chair(k, w.iron);
   for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2 + 0.2, d = 6.3 + r() * 0.9, x = BX + d * Math.cos(a), z = BZ + d * 0.92 * Math.sin(a); if (z < 10) continue; const s = stand(seat, 0.72, 0.88, x, z); if (r() < 0.5) s.mesh.scale.x = -1; }
   ([[0.2, 10.6, 'side'], [9.4, 11.2, 'front'], [-2.4, 16.2, 'side', { small: true }], [-3.4, 16.9, 'back'], [10.6, 17.4, 'side', { small: true, hat: k.terra, pom: true }], [9.6, 23.4, 'front', { book: true }], [-8, 17.6, 'side', { bag: k.ochre }], [20, 17.4, 'back', { hat: k.ochre, brim: true }], [-13, 17, 'side', { dress: true, style: 2 }], [33, 6.5, 'side', { scarf: k.terra }], [32.4, -6, 'front', { bag: k.teal }], [44, 3, 'side', { hat: k.night, brim: true }], [33.2, -17.2, 'side', { pack: k.ochre }]] as [number, number, Person['view'], Partial<Person>?][])

@@ -1,0 +1,19 @@
+/* The one language every graph is drawn in: a header line in small capitals, a faint dotted grid
+   on round values inside a quiet frame, figures tight to their axes, a soft fill under the curve,
+   and the answer in cobalt with its value on a small flag. */
+.plot { display: block; overflow: visible; }
+.plot .grid { stroke: color-mix(in srgb, var(--line-strong) 70%, transparent); stroke-width: 1; stroke-dasharray: 0.01 4; stroke-linecap: round; fill: none; vector-effect: non-scaling-stroke; }
+.plot .frame { fill: none; stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.plot .base { stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.plot .area { fill: color-mix(in srgb, var(--text) 7%, transparent); stroke: none; }
+.plot .line { fill: none; stroke: var(--text); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.plot .quiet { fill: none; stroke: var(--text-quiet); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.plot .tick { font: 9.5px var(--font-mono); fill: var(--text-quiet); font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.plot .cursor { stroke: var(--accent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.plot .dot { fill: var(--accent); stroke: var(--raised); stroke-width: 2; paint-order: stroke; }
+.plot .ring { fill: var(--raised); stroke: var(--text); stroke-width: 1.2; }
+.plot .stem { stroke: var(--text); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.plot .flag rect { fill: var(--raised); stroke: var(--accent); stroke-width: 1; }
+.plot .flag text { font: 500 9.5px var(--font-mono); fill: var(--accent-text); font-variant-numeric: tabular-nums; }
+.plot .name { font: 500 9px var(--font-mono); fill: var(--text-quiet); letter-spacing: 0.07em; text-transform: uppercase; }
+.plot .note { font: 9.5px var(--font-mono); fill: var(--text-quiet); paint-order: stroke; stroke: var(--raised); stroke-width: 3px; stroke-linejoin: round; }

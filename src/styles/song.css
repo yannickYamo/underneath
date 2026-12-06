@@ -4,10 +4,7 @@
 #song .sg-play:active { transform: scale(0.96); }
 #song .sg-play[aria-pressed='true'] { color: var(--accent-text); border-color: var(--accent); }
 #song .sg-call { padding-bottom: 8px; }
-#song .sg-mini { display: block; margin-top: 6px; overflow: visible; }
-#song .sg-mini polyline { fill: none; stroke: var(--text); stroke-width: 1; stroke-linejoin: round; }
-#song .sg-mini .mk { fill: var(--raised); stroke: var(--text); stroke-width: 1.2; }
-#song .sg-mini text { font: 9px var(--font-mono); fill: var(--text-quiet); }
+#song .sg-mini { margin: 0 0 4px; }
 #song .sg-rows { list-style: none; margin: 6px 0 0; padding: 0; font: 12px/1.6 var(--font-mono); font-variant-numeric: tabular-nums; }
 #song .sg-rows li { display: flex; justify-content: space-between; gap: 8px; color: var(--text-quiet); white-space: nowrap; }
 #song .sg-rows li span:last-child { color: var(--text); }
@@ -22,16 +19,11 @@
 }
 
 /* step 1: the slice passing through the transform */
-#song .sg-fig { display: block; width: 100%; max-width: 330px; height: auto; overflow: visible; }
-#song .sg-fig .ax { stroke: var(--line); stroke-width: 1; }
+#song .sg-fig { width: 100%; max-width: 360px; height: auto; }
 #song .sg-fig .raw { fill: none; stroke: var(--text); stroke-width: 0.9; stroke-linejoin: round; }
-#song .sg-fig .env { fill: none; stroke: var(--text-quiet); stroke-width: 0.8; stroke-dasharray: 2 2; }
-#song .sg-fig .sp { fill: none; stroke: var(--text); stroke-width: 1; stroke-linejoin: round; }
-#song .sg-fig .top { fill: var(--accent); }
 #song .sg-fig .flow { stroke: var(--text-quiet); stroke-width: 1; stroke-dasharray: 3 3; }
 #song .sg-fig .tip { fill: none; stroke: var(--text-quiet); stroke-width: 1; }
 #song .sg-fig.run .flow { animation: sg-march 480ms linear infinite; }
-#song .sg-fig text { font: 9px var(--font-mono); fill: var(--text-quiet); }
 @keyframes sg-march { from { stroke-dashoffset: 6; } to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { #song .sg-fig.run .flow { animation: none; } }
 

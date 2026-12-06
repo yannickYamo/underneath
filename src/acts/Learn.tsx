@@ -4,6 +4,7 @@ import { Act, P, type ParamDef, type Readout, type Step, type Outcome } from '..
 import { Matrix } from '../ui/Matrix';
 import { Choice, Param } from '../ui/Param';
 import { Box, Dot, Label, Plane, Wire, proj, toWorld, type P3 } from '../iso/iso';
+import { smooth } from '../lib/curve';
 import { useFrame, useOnScreen } from '../lib/anim';
 import { fmt } from '../lib/num';
 import { Net, Trainer, contour, directions, evaluate, grad, lambdaMax, objective, preset, sliceRow, type Pt } from './learn/net';
@@ -298,7 +299,10 @@ export default function Learn() {
         <polygon points={mesh.right} style={{ fill: 'var(--slab-right)', stroke: 'var(--slab-edge)', strokeWidth: 0.85, vectorEffect: 'non-scaling-stroke' }} />
         {mesh.cells.map((c, i) => <polygon key={i} points={c.pts} style={{ fill: `color-mix(in srgb, var(--bone-50) ${Math.round(40 + 60 * c.tone)}%, var(--concrete-200))`, stroke: 'var(--graphite-500)', strokeOpacity: 0.42, strokeWidth: 0.6, vectorEffect: 'non-scaling-stroke' }} />)}
         <polygon points={mesh.front} style={{ fill: 'var(--slab-left)', stroke: 'var(--slab-edge)', strokeWidth: 0.85, vectorEffect: 'non-scaling-stroke' }} />
-        {path.length > 1 && <polyline points={path.map((p) => proj(...p).join(',')).join(' ')} style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 1.6, strokeOpacity: 0.85, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round', strokeLinecap: 'round' }} />}
+        {path.length > 1 && (() => { const d = smooth(path.map((p) => proj(...p))); return <>
+          <path d={d} style={{ fill: 'none', stroke: 'var(--surface)', strokeWidth: 5, strokeOpacity: 0.8, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round', strokeLinecap: 'round' }} />
+          <path d={d} style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 2.2, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round', strokeLinecap: 'round' }} />
+        </>; })()}
         {ball && <>
           <Wire pts={[[ball[0], ball[1], 0], ball]} dashed tone="accent" width={1} opacity={0.6} />
           <Dot at={[ball[0], ball[1], ball[2] + 0.1]} r={px(6)} tone="accent" />

@@ -13,6 +13,7 @@ import { fmt, rng } from '../lib/num';
 import { useSvgScale } from './rank/useSvgScale';
 import { DEFAULTS, NAMES, SR, TUNE_S, binGainDb, chancePerBin, frameOf, hitsOf, library, makeSnippet, slice, votesUpTo, zoneOf, type Params, type Peak, type Snippet } from './song/dsp';
 import { SliceFig } from './song/SliceFig';
+import { smooth } from '../lib/curve';
 import '../styles/song.css';
 
 const T = String.raw;
@@ -32,11 +33,11 @@ const sci = (x: number) => { if (!(x > 0)) return '0'; const e = Math.floor(Math
 /** A loudness curtain: a line of points with a fill down to the floor, so nearer curtains hide farther ones. */
 function Curtain({ pts, stroke, width = 0.8, opacity = 1 }: { pts: P3[]; stroke: string; width?: number; opacity?: number }) {
   const a = pts[0], b = pts[pts.length - 1];
-  const poly = [...pts, [b[0], b[1], 0] as P3, [a[0], a[1], 0] as P3].map((p) => proj(...p).join(',')).join(' ');
+  const line = smooth(pts.map((p) => proj(...p))), foot = [proj(b[0], b[1], 0), proj(a[0], a[1], 0)].map((q) => `L${q.join(',')}`).join('');
   return (
     <g opacity={opacity}>
-      <polygon points={poly} style={{ fill: 'var(--surface)', stroke: 'none' }} />
-      <polyline points={pts.map((p) => proj(...p).join(',')).join(' ')} style={{ fill: 'none', stroke, strokeWidth: width, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round' }} />
+      <path d={`${line}${foot}Z`} style={{ fill: 'var(--surface)', stroke: 'none' }} />
+      <path d={line} style={{ fill: 'none', stroke, strokeWidth: width, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round', strokeLinecap: 'round' }} />
     </g>
   );
 }
@@ -209,7 +210,10 @@ export default function Song() {
     <g key="sheet">
       <Plane plane="right" x={xh} y={0} z={zTop}>
         <rect x={0} y={0} width={TY} height={zTop} style={{ fill: 'var(--accent)', fillOpacity: 0.05, stroke: 'var(--text)', strokeWidth: 0.8, vectorEffect: 'non-scaling-stroke' }} />
-        {step === 0 && <polyline points={spec.a.map((v, k) => `${TY * (1 - k / (spec.a.length - 1))},${zTop - v * HMAX * 1.15}`).join(' ')} style={{ fill: 'none', stroke: 'var(--text)', strokeWidth: 1.4, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round' }} />}
+        {step === 0 && (() => { const d = smooth(spec.a.map((v, k) => [TY * (1 - k / (spec.a.length - 1)), zTop - v * HMAX * 1.15] as const)); return <>
+          <path d={`${d}L0,${zTop}L${TY},${zTop}Z`} style={{ fill: 'var(--text)', fillOpacity: 0.07, stroke: 'none' }} />
+          <path d={d} style={{ fill: 'none', stroke: 'var(--text)', strokeWidth: 1.4, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round', strokeLinecap: 'round' }} />
+        </>; })()}
       </Plane>
     </g>
   );
@@ -247,7 +251,7 @@ export default function Song() {
   );
 
   /* ---- the callout and its leader ---- */
-  const cw = narrow ? 150 : 196;
+  const cw = narrow ? 172 : 252;
   const target: P3 | null = step < 2 ? [xh, TY * 0.5, zTop] : step === 2 ? (anchor ? [...starAt(anchor).slice(0, 2), starAt(anchor)[2] + 0.3] as P3 : null)
     : (() => { const t = towers.find((b) => b.win) ?? null; return t ? [t.x + TX / NB / 2, t.y + 0.31, t.h * board] as P3 : null; })();
   let lead: [number, number] | null = null;
@@ -256,18 +260,32 @@ export default function Song() {
     const m = svgEl.getScreenCTM(), hb = host.getBoundingClientRect();
     if (m) { const [X, Y] = proj(...target); const q = new DOMPoint(X, Y).matrixTransform(m); lead = [q.x - hb.left, q.y - hb.top]; }
   }
-  const SW = cw - 18, SH = 46;
-  const mini = (marks: number[]) => (
-    <svg className="sg-mini" viewBox={`0 0 ${SW} ${SH + 12}`} width={SW} height={SH + 12} aria-hidden="true">
-      <polyline points={spec.a.map((v, k) => `${(k / (spec.a.length - 1)) * SW},${SH - v * (SH - 4)}`).join(' ')} />
-      {marks.map((k, i) => <circle key={i} className="mk" cx={(k / (spec.a.length - 1)) * SW} cy={SH - spec.a[Math.min(k, spec.a.length - 1)] * (SH - 4)} r={2.6} />)}
-      <text x={0} y={SH + 12}>0</text><text x={SW} y={SH + 12} textAnchor="end">{`${SR / 2000} kHz`}</text>
-    </svg>
-  );
+  // the slice as a graph: pitch along, loudness up, a dotted grid on whole kilohertz, the loudest pitch flagged
+  const SW = cw - 18, SH = narrow ? 58 : 84, ST = 14, kHz = SR / 2000, last = spec.a.length - 1;
+  const mini = (marks: number[]) => {
+    const X = (k: number) => (k / last) * SW, Y = (v: number) => ST + SH - v * (SH - 3);
+    const d = smooth(spec.a.map((v, k) => [X(k), Y(v)] as const));
+    const fx = X(spec.top), fy = Y(spec.a[Math.min(spec.top, last)]), word = `${int(spec.topHz)} Hz`, fw = word.length * 5.9 + 10, left = fx + 8 + fw > SW;
+    return (
+      <svg className="plot sg-mini" viewBox={`0 0 ${SW} ${ST + SH + 14}`} width={SW} height={ST + SH + 14} aria-hidden="true">
+        {Array.from({ length: kHz - 1 }, (_, q) => <line key={q} className="grid" x1={((q + 1) / kHz) * SW} x2={((q + 1) / kHz) * SW} y1={ST} y2={ST + SH} />)}
+        <line className="grid" x1={0} x2={SW} y1={ST + SH / 2} y2={ST + SH / 2} />
+        <rect className="frame" x={0} y={ST} width={SW} height={SH} />
+        <path className="area" d={`${d}L${SW},${ST + SH}L0,${ST + SH}Z`} /><path className="line" d={d} />
+        <line className="base" x1={0} x2={SW} y1={ST + SH} y2={ST + SH} />
+        {marks.length === 0 && <>
+          <line className="cursor" x1={fx} x2={fx} y1={fy} y2={ST + SH} /><circle className="dot" cx={fx} cy={fy} r={3.4} />
+          <g className="flag" transform={`translate(${left ? fx - 8 - fw : fx + 8},${Math.max(0, Math.min(ST + SH - 16, fy - 7))})`}><rect width={fw} height={14} rx={2} /><text x={fw / 2} y={10.2} textAnchor="middle">{word}</text></g>
+        </>}
+        {marks.map((k, i) => { const x = X(k), y = Y(spec.a[Math.min(k, last)]); return <g key={i}><line className="stem" x1={x} x2={x} y1={y} y2={Math.max(ST + 3, y - 9)} /><circle className="ring" cx={x} cy={Math.max(ST + 3, y - 9)} r={2.6} /></g>; })}
+        {Array.from({ length: kHz + 1 }, (_, q) => <text key={q} className="tick" x={(q / kHz) * SW} y={ST + SH + 11} textAnchor={q === 0 ? 'start' : q === kHz ? 'end' : 'middle'}>{q === kHz ? `${q} kHz` : q}</text>)}
+      </svg>
+    );
+  };
   const hz = (k: number) => int((k * SR) / P.N);
   const callout = (
     <div className="callout sg-call" style={{ width: cw }}>
-      {step === 0 && <><div className="callout-h"><span>{fmt(hd, 2)} s</span><b>{int(spec.topHz)} Hz</b></div>{mini([])}</>}
+      {step === 0 && <><div className="callout-h"><span>spectrum</span><b>{fmt(hd, 2)} s</b></div>{mini([])}</>}
       {step === 1 && <><div className="callout-h"><span>peaks here</span><b>{near.length}</b></div>{mini(near.map((p) => p.k))}</>}
       {step === 2 && <>
         <div className="callout-h"><span>this peak</span><b>{anchor ? `${hz(anchor.k)} Hz` : '—'}</b></div>

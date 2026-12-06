@@ -43,7 +43,7 @@ export function Outer({ layer, i, i0, j0, h, w, at }: { layer: Layer; i: number;
 /** The weights σ₁ ≥ σ₂ ≥ … on a log scale, as a hairline staircase. The first k are cobalt; with
     `drop`, the ones thrown away are shaded. Dragging across the figure sets k. */
 export function Stairs({ L, k, setK, drop, note }: { L: Layer[]; k: number; setK: (k: number) => void; drop?: boolean; note: string }) {
-  const r = L.length, W = 320, H = 76, top = 5, s1 = Math.max(L[0].s, 1e-300);
+  const r = L.length, W = 320, H = 104, top = 6, s1 = Math.max(L[0].s, 1e-300);
   // decades shown: down to the smallest weight, at least one decade and at most four
   const low = L.reduce((a, l) => (l.s > 1e-4 * s1 ? Math.min(a, l.s) : a), s1);
   const D = Math.min(4, Math.max(1, Math.log10(s1 / low) * 1.08));
@@ -52,6 +52,9 @@ export function Stairs({ L, k, setK, drop, note }: { L: Layer[]; k: number; setK
   L.forEach((l, i) => { line += `${i ? `V${y(l.s).toFixed(1)}` : ''}H${(((i + 1) * W) / r).toFixed(1)}`; });
   const area = `${line}V${H}H0Z`;
   const cut = (100 * k) / r;
+  // a dotted rule at each whole power of ten below the largest weight
+  const e1 = Math.floor(Math.log10(s1)), rules = Array.from({ length: 6 }, (_, q) => 10 ** (e1 - q)).filter((v) => v < s1 && y(v) < H - 6);
+  const pow = (v: number) => (v >= 1 ? String(Math.round(v)) : v.toFixed(Math.round(-Math.log10(v))));
   const at = (e: React.PointerEvent<HTMLDivElement>) => {
     const b = e.currentTarget.getBoundingClientRect();
     setK(Math.max(1, Math.min(r, Math.ceil(((e.clientX - b.left) / b.width) * r))));
@@ -66,12 +69,14 @@ export function Stairs({ L, k, setK, drop, note }: { L: Layer[]; k: number; setK
       <div className="ph-stairs-p" role="img" aria-label={`The ${r} weights, largest first, on a log scale; the first ${k} are kept`}
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); at(e); }}
         onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) at(e); }}>
+        {rules.map((v) => <span key={v} className="ph-stairs-g" style={{ top: `${(100 * y(v)) / H}%` }}><i>{pow(v)}</i></span>)}
+        {[0.25, 0.5, 0.75].map((q) => <span key={q} className="ph-stairs-v" style={{ left: `${q * 100}%` }} />)}
         {svg('all', 'none')}
         {drop && svg('gone', `inset(0 0 0 ${cut}%)`)}
         {svg('kept', `inset(0 ${100 - cut}% 0 0)`)}
         <span className={`ph-stairs-k${cut > 72 ? ' flip' : ''}`} style={{ left: `${cut}%` }}><b>k = {k}</b></span>
       </div>
-      <div className="ph-stairs-x"><span>σ{sub(1)} {fmt(L[0].s, 1)}</span><span>log scale</span><span>σ{sub(r)} {fmt(L[r - 1].s, 2)}</span></div>
+      <div className="ph-stairs-x"><span>σ{sub(1)} {fmt(L[0].s, 1)}</span><span className="ph-stairs-s">weights · log scale</span><span>σ{sub(r)} {fmt(L[r - 1].s, 2)}</span></div>
       <p className="ph-stairs-n">{note}</p>
     </div>
   );

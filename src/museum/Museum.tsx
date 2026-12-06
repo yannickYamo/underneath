@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { useReducedMotion } from 'motion/react';
-import { MACHINES } from '../ui/Hero';
+import { MACHINES } from '../ui/machines';
 import { Boundary } from '../ui/Boundary';
 import { token } from '../lib/dither';
 import { World, type Palette } from './world';
+import italic from 'katex/dist/fonts/KaTeX_Main-BoldItalic.woff2?url';
 import '../styles/museum.css';
 
 const SHORT = ['The song', 'The rank', 'The photo', 'The track', 'The network'];
@@ -37,22 +38,25 @@ export default function Museum({ acts, brand, onPage }: { acts: ComponentType[];
         near: setNear,
         open: (i) => { try { history.pushState({ book: i }, ''); } catch { /* a frame that keeps no history: the book still opens and shuts */ } back.current = document.activeElement as HTMLElement | null; setLeaving(false); setShown(false); setOpen(i); },
         shown: () => setShown(true),
-        closed: () => { setOpen(null); setLeaving(false); },
+        closed: () => { closing.current = false; setOpen(null); setLeaving(false); },
         moved: () => setMoved(true),
         hint: setHint,
       }, () => { const b = book.current?.getBoundingClientRect(); return b && b.width ? { cx: b.left + b.width / 2, cy: b.top + b.height / 2, w: b.width, h: b.height } : null; }, reduce, SHORT); } catch { location.hash = '#page'; return; } // no 3D after all: the page has the same five machines
       world.current = w;
     };
-    // the covers and plinths are lettered in the page's own faces: wait for them
-    (document.fonts?.ready ?? Promise.resolve()).then(start, start);
+    // the covers, plinths and scrolls are lettered in the page's own faces: ask for each, and wait a moment at most
+    const maths = new FontFace('KaTeX_Main', `url(${italic})`, { style: 'italic', weight: '700' });
+    document.fonts.add(maths);
+    const faces = Promise.all([maths.load(), document.fonts.load('500 20px "Fragment Mono"'), document.fonts.load('500 20px "Host Grotesk"')]);
+    Promise.race([faces, new Promise((r) => setTimeout(r, 2500))]).then(start, start);
     return () => { dead = true; w?.dispose(); world.current = null; };
   }, [reduce]);
 
   const shut = useCallback(() => { if (!world.current?.isOpen) return; setLeaving(true); world.current.close(); }, []);
   // an open book is one step in the history, so the phone's back button closes it
   // (the book shuts at once; the step back in history follows, and where a frame swallows it nothing depends on it)
-  const close = useCallback(() => { shut(); try { if (history.state?.book !== undefined) history.back(); } catch { /* no history here */ } }, [shut]);
-  useEffect(() => { window.addEventListener('popstate', shut); return () => window.removeEventListener('popstate', shut); }, [shut]);
+  const close = useCallback(() => { if (closing.current || !world.current?.isOpen) return; closing.current = true; shut(); try { if (history.state?.book !== undefined) history.back(); } catch { /* no history here */ } }, [shut]);
+  useEffect(() => { const f = (e: PopStateEvent) => { if (e.state?.book === undefined) shut(); }; window.addEventListener('popstate', f); return () => window.removeEventListener('popstate', f); }, [shut]);
   useEffect(() => {
     if (open === null) return;
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
@@ -67,25 +71,25 @@ export default function Museum({ acts, brand, onPage }: { acts: ComponentType[];
 
   // the book is shut: hand the keyboard back to where it was
   // (inside a frame, losing the focused button would otherwise drop the keyboard out of the page: the hall takes it)
-  const wasOpen = useRef(false);
+  const wasOpen = useRef(false), was = useRef(0), rail = useRef<HTMLElement>(null), closing = useRef(false);
   useEffect(() => {
-    if (open !== null) { wasOpen.current = true; return; }
+    if (open !== null) { wasOpen.current = true; was.current = open; return; }
     if (!wasOpen.current) return;
     wasOpen.current = false;
     const to = back.current; back.current = null;
-    if (to && to !== document.body && to.isConnected) to.focus?.(); else canvas.current?.focus({ preventScroll: true });
+    if (to && to !== document.body && to !== canvas.current && to.isConnected) to.focus?.(); else rail.current?.querySelectorAll('button')[was.current]?.focus({ preventScroll: true });
   }, [open]);
 
   const A = open !== null ? acts[open] : null;
   const busy = open !== null;
   return (
     <div className="museum">
-      <canvas ref={canvas} className="museum-c" tabIndex={-1} onPointerDown={(e) => e.currentTarget.focus({ preventScroll: true })} aria-label="A museum hall made of paper, seen from above, with paintings, banners and visitors. Five lecterns each hold a book; you walk between them." role="img" />
+      <canvas ref={canvas} className="museum-c" aria-label="A museum hall made of paper, seen from above, with paintings, banners and visitors. Five lecterns each hold a book; you walk between them." role="img" />
       <header className="museum-top" inert={busy}>
         <h1><a className="brand" href="#museum">{brand}Underneath</a></h1>
         <a className="museum-page" href="#page" onClick={onPage}><span className="leaves" aria-hidden="true"><i /><i /><i /></span>Read it as a page</a>
       </header>
-      <nav className="museum-rail" aria-label="The five books" inert={busy}>
+      <nav ref={rail} className="museum-rail" aria-label="The five books" inert={busy}>
         <p className="museum-near" aria-live="polite">{busy ? ' ' : near !== null ? <><b>{String(near + 1).padStart(2, '0')}</b> {MACHINES[near].title}<span> · stop here, or press Enter</span></> : hint ? hint : !moved ? <><span className="by-key">Walk with the arrow keys, or press on the floor.</span><span className="by-touch">Press on the floor to walk.</span> Stop at a book and it opens.</> : ' '}</p>
         <ol>
           {MACHINES.map((m, i) => (
@@ -94,9 +98,9 @@ export default function Museum({ acts, brand, onPage }: { acts: ComponentType[];
         </ol>
       </nav>
       {A && open !== null && (
-        <div ref={book} className={`book${shown && !leaving ? ' shown' : ''}`} role="dialog" aria-modal="true" aria-label={MACHINES[open].title}>
+        <div ref={book} className={`book${shown && !leaving ? ' shown' : ''}`} role="dialog" aria-modal="true" aria-label={MACHINES[open].title} inert={leaving}>
           <button ref={closeBtn} type="button" className="book-x" onClick={close}>Close the book<kbd>Esc</kbd></button>
-          <div className="book-pages"><Boundary name={MACHINES[open].title}><A /></Boundary></div>
+          <div className="book-pages"><Boundary name={MACHINES[open].title}><Suspense fallback={null}><A /></Suspense></Boundary></div>
         </div>
       )}
     </div>

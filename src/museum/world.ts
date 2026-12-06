@@ -87,6 +87,14 @@ export class World {
   private settle = 2.4; private look = 0;     // seconds left in which what stands still is gathered into few sheets
   private bake = 3;                           // shadow redraws owed
   private sheets = new Map<string, { mesh: THREE.Mesh; parts: THREE.BufferGeometry[]; dirty: boolean }>();
+  private aa: -1 | 0 | 1 = 0;                // edge smoothing: not tried, on, or tried and too dear
+  private cap = Infinity; private capAge = 0; // a pixel count this machine could not hold, and how long ago
+  private pace = 34;                          // the shortest gap between frames seen: the display's own beat
+  private ringI: number | null = -1;
+  private sec = -1;
+  private aimT = 0;
+  private grid: Uint8Array | null = null;
+  private v3 = new THREE.Vector3();
   private hold = 0;                           // frames to wait before trying a finer picture again
   private camT = new THREE.Vector3();
   private m: Record<string, THREE.Material> = {};
@@ -118,6 +126,7 @@ export class World {
   private dir: 1 | -1 = 1;
   private raf = 0;
   private gone = false;
+  private fine = window.matchMedia('(pointer: fine)').matches;
   private last = 0;
   private dirty = true;
   private budget = 4.2e6;                     // pixels drawn per frame; lowered if this machine cannot keep up
@@ -128,7 +137,7 @@ export class World {
   private off: (() => void)[] = [];
   private iron = '';
   private mats = new WeakMap<HTMLCanvasElement, THREE.Material>();
-  private pops: { o: THREE.Object3D; x: number; fold: boolean; reach: number; p: number; v: number; wait: number; on: boolean; done: boolean }[] = [];
+  private pops: { o: THREE.Object3D; x: number; fold: boolean; reach: number; p: number; v: number; wait: number; on: boolean; done: boolean; cast?: boolean }[] = [];
   private rt: THREE.WebGLRenderTarget | null = null;
   private lens!: THREE.ShaderMaterial;
   private lensScene = new THREE.Scene();
@@ -164,7 +173,7 @@ export class World {
     this.people();
     EX_X.forEach((x, i) => this.exhibit(i, x));
     this.makeToys();
-    const outside = () => { if (this.gone) return; city({ scene: this.scene, m: this.m, k: this.k, c: this.c, reduce, iron: this.iron, anim: this.anim, paper, box: (...a) => this.box(...a), card: (...a) => this.card(...a), pop: (...a) => this.pop(...a) }); this.settle = 2.4; this.bake = 3; };
+    const outside = () => { if (this.gone) return; city({ scene: this.scene, m: this.m, k: this.k, c: this.c, reduce, iron: this.iron, anim: this.anim, box: (...a) => this.box(...a), card: (...a) => this.card(...a), pop: (...a) => this.pop(...a) }); this.settle = 2.4; this.bake = 3; this.count = 0; this.slow = 0; };
     setTimeout(outside, 60);
     this.makeLens();
     this.makeVisitor();
@@ -175,8 +184,9 @@ export class World {
     this.ray.layers.enableAll();
     this.listen();
     this.resize();
-    this.last = performance.now();
-    this.raf = requestAnimationFrame(this.frame);
+    const begin = () => { if (this.gone) return; this.last = performance.now(); this.raf = requestAnimationFrame(this.frame); };
+    this.r.setRenderTarget(this.rt); const built = this.r.compileAsync(this.scene, this.cam); this.r.setRenderTarget(null);
+    built.then(begin, begin);
   }
 
   /* ---------- building ---------- */
@@ -217,7 +227,7 @@ export class World {
   }
 
   /** a block cut and glued by hand: no corner quite square, no face quite flat to the next */
-  private box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, _edge = false) { void _edge;
+  private box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) {
     const geo = new THREE.BoxGeometry(w, h, d), p = geo.attributes.position as THREE.BufferAttribute, r = rng(Math.round(x * 131 + y * 71 + z * 37 + w * 17 + h * 7) + 99991);
     const big = Math.max(w, h, d) > 7, lim = big ? 0.035 : 0.075, off: number[][] = [];
     for (let i = 0; i < 8; i++) off.push([(r() - 0.5) * 2 * Math.min(lim, w * 0.05), (r() - 0.5) * 2 * Math.min(lim * 0.6, h * 0.04), (r() - 0.5) * 2 * Math.min(lim, d * 0.05)]);
@@ -258,7 +268,7 @@ export class World {
     runner.rotation.x = -Math.PI / 2; runner.position.set(0, 0.012, 2.6); runner.receiveShadow = true;
     this.scene.add(runner);
     // the base the model stands on, cut clean on the two near sides
-    this.box(HALF_X * 2 + 1.2, 1.1, HALF_Z * 2 + 7.2, this.m.base, -0.6, -0.56, -3.6, true);
+    this.box(HALF_X * 2 + 1.2, 1.1, HALF_Z * 2 + 7.2, this.m.base, -0.6, -0.56, -3.6);
 
     // the arcade: one long wall, an arch and a round window in every bay
     const n = Math.round((HALF_X * 2) / BAY), s = new THREE.Shape();
@@ -282,11 +292,11 @@ export class World {
       this.box(0.86, 0.22, 0.4, this.m.stone, x, 0.11, -HALF_Z + 0.2);
       this.box(0.86, 0.26, 0.4, this.m.ochre, x, 5.9, -HALF_Z + 0.2);
     }
-    this.box(HALF_X * 2, 0.34, 0.5, this.m.stone, 0, WALL_H - 0.17, -HALF_Z + 0.2, true);
+    this.box(HALF_X * 2, 0.34, 0.5, this.m.stone, 0, WALL_H - 0.17, -HALF_Z + 0.2);
     this.box(HALF_X * 2, 0.16, 0.34, this.m.terra, 0, 5.45, -HALF_Z + 0.14);
     // low kerbs where the near walls are cut away
-    this.box(HALF_X * 2, 0.32, 0.4, this.m.cream, 0, 0.16, HALF_Z + 0.2, true);
-    this.box(0.4, 0.32, HALF_Z * 2 + 0.8, this.m.cream, HALF_X + 0.2, 0.16, 0, true);
+    this.box(HALF_X * 2, 0.32, 0.4, this.m.cream, 0, 0.16, HALF_Z + 0.2);
+    this.box(0.4, 0.32, HALF_Z * 2 + 0.8, this.m.cream, HALF_X + 0.2, 0.16, 0);
   }
 
   private arc(t: number): [number, number] { return [WALL_H + VAULT * Math.sin(t), HALF_Z * Math.cos(t)]; } // [y, z] on the vault, t from 0 (front) to π (back)
@@ -497,7 +507,7 @@ export class World {
   private exhibit(i: number, x: number) {
     const c = this.c;
     // plinth, numbered on its face, the machine's sculpture on top
-    const pl = this.box(2.6, 1.1, 2.2, this.m.stone, x, 0.55, EX_Z, true);
+    const pl = this.box(2.6, 1.1, 2.2, this.m.stone, x, 0.55, EX_Z);
     const num = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.1), new THREE.MeshLambertMaterial({ transparent: true, map: this.tex(520, 220, (g) => {
       g.fillStyle = c.g700; g.font = '500 96px "Fragment Mono", ui-monospace, monospace'; g.textBaseline = 'middle'; g.fillText(String(i + 1).padStart(2, '0'), 34, 116);
       g.fillStyle = c.g500; g.font = '400 46px "Host Grotesk", system-ui, sans-serif'; g.fillText(this.labels[i], 190, 120);
@@ -508,7 +518,7 @@ export class World {
     // lectern
     this.box(0.9, 0.08, 0.7, this.m.dark, x, 0.04, LECT_Z);
     this.box(0.14, 1.05, 0.14, this.m.iron, x, 0.56, LECT_Z);
-    const top = this.box(2.0, 0.07, 1.95, this.m.dark, x, 1.16, LECT_Z, true); top.rotation.x = Math.PI / 2 - 1.08;
+    const top = this.box(2.0, 0.07, 1.95, this.m.dark, x, 1.16, LECT_Z); top.rotation.x = Math.PI / 2 - 1.08;
     this.solids.push([x, LECT_Z, 0.95]);
     // the ring to stand in
     const ring = new THREE.Mesh(new THREE.RingGeometry(RING - 0.07, RING, 64), new THREE.MeshBasicMaterial({ color: c.c500 }));
@@ -561,8 +571,7 @@ export class World {
   /** what has stood still for a while is gathered, material by material, into single sheets: a few hundred things drawn as a few dozen.
       The things themselves stay where they were, out of the camera's sight, so a tap still finds them */
   private gather() {
-    const m4 = new THREE.Matrix4();
-    let changed = false;
+    const m4 = new THREE.Matrix4(), ready: [THREE.Mesh, string][] = [], many = new Map<string, number>();
     this.scene.traverseVisible((o) => {
       const me = o as THREE.Mesh;
       if (!me.isMesh || (me as unknown as THREE.InstancedMesh).isInstancedMesh || Array.isArray(me.material) || !me.material.visible || me.material.userData.local || me.material.vertexColors || !me.layers.test(this.cam.layers)) return;
@@ -570,25 +579,30 @@ export class World {
       const e = me.matrixWorld.elements; let h = 0; for (let i = 0; i < 16; i++) h += e[i] * (i + 1.37);
       if (me.userData.h !== h) { if (me.userData.h !== undefined) { me.userData.live = true; me.castShadow = false; } me.userData.h = h; me.userData.n = 0; return; } // it moves: it stays its own thing, and casts no baked shadow
       if (++me.userData.n < 2) return; // unchanged over three looks, most of a second apart
+      const key = me.material.uuid + (me.castShadow ? 's' : '') + (me.receiveShadow ? 'r' : '') + me.renderOrder;
+      ready.push([me, key]); many.set(key, (many.get(key) ?? 0) + 1);
+    });
+    let changed = false;
+    for (const [me, key] of ready) {
+      let sh = this.sheets.get(key);
+      if (!sh && many.get(key)! < 2) continue; // one of a kind: nothing to gain
       const src = me.geometry, g = src.index ? src.toNonIndexed() : src.clone(), n = g.attributes.position.count;
-      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
       if (!g.attributes.normal) g.computeVertexNormals();
       if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
       g.applyMatrix4(me.matrixWorld);
       if (m4.copy(me.matrixWorld).determinant() < 0) for (const k of ['position', 'normal', 'uv']) { const a = g.attributes[k] as THREE.BufferAttribute, sz = a.itemSize, v = a.array as Float32Array; for (let i = 0; i + 2 < n; i += 3) for (let c = 0; c < sz; c++) { const t = v[(i + 1) * sz + c]; v[(i + 1) * sz + c] = v[(i + 2) * sz + c]; v[(i + 2) * sz + c] = t; } }
-      const key = me.material.uuid + (me.castShadow ? 's' : '') + (me.receiveShadow ? 'r' : '') + me.renderOrder;
-      let sh = this.sheets.get(key);
       if (!sh) { const mesh = new THREE.Mesh(new THREE.BufferGeometry(), me.material); mesh.castShadow = me.castShadow; mesh.receiveShadow = me.receiveShadow; mesh.renderOrder = me.renderOrder; mesh.frustumCulled = false; mesh.userData.live = true; mesh.visible = false; this.scene.add(mesh); sh = { mesh, parts: [], dirty: false }; this.sheets.set(key, sh); }
       sh.parts.push(g); sh.dirty = true; changed = true;
-      me.layers.set(1);
-    });
+      me.layers.set(1); me.geometry.dispose(); // out of the camera's sight and off the graphics card; its shape stays for taps to find
+    }
     if (!changed) return;
     for (const sh of this.sheets.values()) {
       if (!sh.dirty) continue; sh.dirty = false;
-      const geo = new THREE.BufferGeometry();
-      for (const [k, sz] of [['position', 3], ['normal', 3], ['uv', 2]] as const) { let n = 0; for (const g of sh.parts) n += g.attributes[k].array.length; const out = new Float32Array(n); n = 0; for (const g of sh.parts) { out.set(g.attributes[k].array as Float32Array, n); n += g.attributes[k].array.length; } geo.setAttribute(k, new THREE.BufferAttribute(out, sz)); }
-      sh.mesh.geometry.dispose(); sh.mesh.geometry = geo; sh.mesh.visible = true;
+      const old = sh.mesh.geometry, all = old.attributes.position ? [old, ...sh.parts] : sh.parts, geo = new THREE.BufferGeometry();
+      for (const [k, sz] of [['position', 3], ['normal', 3], ['uv', 2]] as const) { let n = 0; for (const g of all) n += g.attributes[k].array.length; const out = new Float32Array(n); n = 0; for (const g of all) { out.set(g.attributes[k].array as Float32Array, n); n += g.attributes[k].array.length; } geo.setAttribute(k, new THREE.BufferAttribute(out, sz)); }
+      old.dispose(); sh.parts = []; sh.mesh.geometry = geo; sh.mesh.visible = true;
     }
+    this.count = 0; this.slow = 0; // the frame this took says nothing about the machine
     this.bake = 3;
   }
 
@@ -600,13 +614,14 @@ export class World {
   }
 
   private unfold(dt: number) {
-    let live = false;
+    let live = false; // something that casts a shadow is on the move
     const st = Math.min(dt, 0.033);
     for (const e of this.pops) {
       if (e.done) continue;
       if (!e.on) { const d = Math.abs(e.x - this.camT.x); if (d > e.reach) continue; e.on = true; e.wait = 0.2 + (d / e.reach) * 0.9 + ((((e.x * 7.13 + e.reach) % 1) + 1) % 1) * 0.4; }
-      live = true;
       if (e.wait > 0) { e.wait -= dt; continue; }
+      if (e.cast === undefined) { e.cast = false; e.o.traverse((q) => { if (q.castShadow) e.cast = true; }); }
+      if (e.cast) live = true;
       // a hinge with a light spring: the card comes up fast, goes a little past upright and quivers back
       e.o.visible = true; e.v += (95 * (1 - e.p) - 10.5 * e.v) * st; e.p += e.v * st;
       if (Math.abs(1 - e.p) < 0.003 && Math.abs(e.v) < 0.03) { e.p = 1; e.done = true; e.o.userData.live = false; this.settle = 2.4; }
@@ -616,9 +631,9 @@ export class World {
   }
 
   private makeLens() {
-    if (!this.r.capabilities.isWebGL2 || !(this.r.extensions.has('EXT_color_buffer_float') || this.r.extensions.has('EXT_color_buffer_half_float'))) return;
+    if (!this.r.capabilities.isWebGL2) return;
     const depth = new THREE.DepthTexture(4, 4); depth.type = THREE.UnsignedIntType;
-    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType, depthTexture: depth, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 0, depthTexture: depth, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace });
     this.lens = new THREE.ShaderMaterial({ uniforms: { t: { value: this.rt.texture }, d: { value: depth }, px: { value: new THREE.Vector2() }, f: { value: new THREE.Vector4(40, 8, 30, 3) }, nf: { value: new THREE.Vector3(this.cam.near, this.cam.far, 1) }, ns: NOISE, ink: { value: new THREE.Color(this.c.g800) } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: LENS, depthTest: false, depthWrite: false });
     this.lensScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.lens));
   }
@@ -718,7 +733,7 @@ export class World {
     const m = this.m, k = this.k, n = Math.round((HALF_X * 2) / BAY);
     // four screens between the books, each a colour, each with one large painting
     ([[13.5, m.night, 0, m.ochre], [4.5, m.terra, 8, m.cream], [-4.5, m.sage, 5, m.bark], [-13.5, m.ochre, 6, m.night]] as [number, THREE.Material, number, THREE.Material][]).forEach(([x, wall, kind, frame]) => {
-      this.box(3.7, 3.5, 0.3, wall, x, 1.95, -6.75, true);
+      this.box(3.7, 3.5, 0.3, wall, x, 1.95, -6.75);
       this.box(0.3, 0.2, 0.9, m.bark, x - 1.4, 0.1, -6.75); this.box(0.3, 0.2, 0.9, m.bark, x + 1.4, 0.1, -6.75);
       this.hang(kind, x, 2.1, -6.53, 2.7, frame);
       this.solids.push([x - 1.2, -6.75, 0.62], [x, -6.75, 0.62], [x + 1.2, -6.75, 0.62]);
@@ -834,14 +849,14 @@ export class World {
 
   private listen() {
     const on = <K extends keyof WindowEventMap>(t: EventTarget, k: K | string, f: (e: never) => void, o?: AddEventListenerOptions) => { t.addEventListener(k, f as EventListener, o); this.off.push(() => t.removeEventListener(k, f as EventListener, o)); };
-    const KEYS: Record<string, string> = { ArrowUp: 'u', ArrowDown: 'd', ArrowLeft: 'l', ArrowRight: 'r', w: 'u', s: 'd', a: 'l', d: 'r', W: 'u', S: 'd', A: 'l', D: 'r' };
+    const KEYS: Record<string, string> = { ArrowUp: 'u', ArrowDown: 'd', ArrowLeft: 'l', ArrowRight: 'r', KeyW: 'u', KeyS: 'd', KeyA: 'l', KeyD: 'r' };
     on(window, 'keydown', (e: KeyboardEvent) => {
       if (this.openI !== null || e.metaKey || e.ctrlKey || e.altKey) return;
-      const k = KEYS[e.key];
+      const k = KEYS[e.key] ?? KEYS[e.code];
       if (k) { this.keys.add(k); this.target = null; this.goal = null; this.after = null; e.preventDefault(); }
       else if ((e.key === 'Enter' || e.key === ' ') && (this.nearI !== null || this.puss.near) && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) { e.preventDefault(); if (this.nearI !== null) this.open(this.nearI); else this.pet(); }
     });
-    on(window, 'keyup', (e: KeyboardEvent) => { const k = KEYS[e.key]; if (k) this.keys.delete(k); });
+    on(window, 'keyup', (e: KeyboardEvent) => { const k = KEYS[e.key] ?? KEYS[e.code]; if (k) this.keys.delete(k); });
     on(window, 'blur', () => this.keys.clear());
     on(window, 'resize', () => this.resize());
     const aim = (e: PointerEvent, first: boolean) => {
@@ -855,8 +870,9 @@ export class World {
       p.x = Math.max(-HALF_X + 1, Math.min(HALF_X - 1, p.x)); p.z = Math.max(-HALF_Z + 0.9, Math.min(HALF_Z - 0.7, p.z));
       this.walkTo(p); this.goal = null; this.after = null; this.marker.position.set(p.x, 0.03, p.z); (this.marker.material as THREE.Material).opacity = 0.9;
     };
-    on(this.canvas, 'pointerdown', (e: PointerEvent) => { this.down = true; this.canvas.setPointerCapture(e.pointerId); aim(e, true); });
-    on(this.canvas, 'pointermove', (e: PointerEvent) => { if (this.down && this.goal === null) aim(e, false); });
+    on(this.canvas, 'pointerdown', (e: PointerEvent) => { if (e.button !== 0) return; this.down = true; this.canvas.setPointerCapture(e.pointerId); aim(e, true); });
+    on(this.canvas, 'pointermove', (e: PointerEvent) => { if (!(e.buttons & 1)) this.down = false; if (this.down && this.goal === null && e.timeStamp - this.aimT > 80) { this.aimT = e.timeStamp; aim(e, false); } });
+    on(this.canvas, 'webglcontextrestored', () => { this.bake = 3; this.dirty = true; this.laid = ''; });
     on(this.canvas, 'pointerup', () => { this.down = false; });
     on(this.canvas, 'pointercancel', () => { this.down = false; });
   }
@@ -887,17 +903,19 @@ export class World {
   private walkTo(to: THREE.Vector3) {
     this.path = [];
     this.target = to;
-    if (this.clear(this.pos.x, this.pos.z, to.x, to.z)) return;
+    if (this.free(to.x, to.z, -0.02) && this.clear(this.pos.x, this.pos.z, to.x, to.z)) return;
     const G = 0.4, NX = Math.ceil((HALF_X * 2) / G), NZ = Math.ceil((HALF_Z * 2) / G);
     const cx = (i: number) => -HALF_X + (i + 0.5) * G, cz = (j: number) => -HALF_Z + (j + 0.5) * G;
-    const open = (i: number, j: number) => i >= 0 && j >= 0 && i < NX && j < NZ && this.free(cx(i), cz(j), 0.1);
+    if (!this.grid) { this.grid = new Uint8Array(NX * NZ); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) this.grid[i + j * NX] = this.free(cx(i), cz(j), 0.1) ? 1 : 0; }
+    const grid = this.grid, open = (i: number, j: number) => i >= 0 && j >= 0 && i < NX && j < NZ && grid[i + j * NX] === 1;
     const cell = (x: number, z: number) => { // the nearest open cell
       const i0 = Math.floor((x + HALF_X) / G), j0 = Math.floor((z + HALF_Z) / G); let best = -1, bd = Infinity;
       for (let i = i0 - 6; i <= i0 + 6; i++) for (let j = j0 - 6; j <= j0 + 6; j++) if (open(i, j)) { const d = Math.hypot(cx(i) - x, cz(j) - z); if (d < bd) { bd = d; best = i + j * NX; } }
       return best;
     };
     const b = cell(to.x, to.z);
-    if (b < 0) return;
+    if (b < 0) { this.target = null; return; }
+    if (!this.free(to.x, to.z, -0.02)) { to = new THREE.Vector3(cx(b % NX), 0, cz(Math.floor(b / NX))); this.target = to; } // pressed on something solid: go to the nearest open floor
     // breadth-first from the far end, so each cell knows its next step towards it
     const next = new Int32Array(NX * NZ).fill(-1), q = [b]; next[b] = b;
     for (let h = 0; h < q.length; h++) {
@@ -939,7 +957,7 @@ export class World {
     this.span = Math.max(21, 15.5 / asp); this.dist = this.span / 2 / TF;
     this.cam.aspect = asp; this.cam.updateProjectionMatrix();
     // as fine as the screen itself, up to four thousand pixels across, for as long as this machine keeps up
-    const pr = Math.min(window.devicePixelRatio || 1, 3, Math.sqrt(Math.min(this.budget, 8.4e6) / (w * h)));
+    const pr = Math.min(window.devicePixelRatio || 1, this.fine ? 3 : 2, Math.sqrt(Math.min(this.budget, 8.4e6) / (w * h)));
     this.r.setPixelRatio(pr);
     this.r.setSize(w, h, false);
     if (this.rt) { this.rt.setSize(Math.round(w * pr), Math.round(h * pr)); this.lens.uniforms.px.value.set(1 / Math.round(w * pr), 1 / Math.round(h * pr)); this.lens.uniforms.nf.value.z = Math.max(1, (h * pr) / 1000); }
@@ -956,15 +974,18 @@ export class World {
     // an open book at rest is drawn once, and again only if the page under it moves
     if (resting && !this.dirty) { const b = this.rect(); if (`${b?.cx},${b?.cy},${b?.w},${b?.h}` === this.laid) return; }
     this.dirty = false;
-    // a machine that stays under 38 frames a second draws fewer pixels; one with room to spare gets them back
+    // a machine that cannot keep to the display's beat draws fewer pixels; one with room to spare gets them back, then smoother edges
+    if (raw > 5 && raw < this.pace) this.pace = raw;
     if (this.hold > 0) this.hold--;
+    if (this.cap < Infinity && ++this.capAge > 3600) this.cap = Infinity; // what was too much a minute ago may not be now
     if (++this.count > 30) {
-      if (raw > 26) this.slow++;
+      if (raw > this.pace * 1.6 + 4) this.slow++;
       if (this.count === 70) {
-        const full = (this.canvas.clientWidth || 1) * (this.canvas.clientHeight || 1) * Math.min(window.devicePixelRatio || 1, 3) ** 2;
-        if (this.slow > 30 && this.budget > 1.3e6) { this.budget = Math.max(1.3e6, Math.min(this.budget, full) * 0.74); this.hold = 900; this.resize(); }
-        else if (this.slow > 30 && this.rt && this.rt.samples) { this.rt.samples = 0; this.rt.dispose(); this.hold = 900; } // at the floor and still slow: give up edge smoothing, keep the sharpness
-        else if (this.slow < 3 && !this.hold && this.budget < Math.min(full, 8.4e6)) { this.budget *= 1.3; this.hold = 240; this.resize(); }
+        const full = Math.min(8.4e6, (this.canvas.clientWidth || 1) * (this.canvas.clientHeight || 1) * Math.min(window.devicePixelRatio || 1, this.fine ? 3 : 2) ** 2);
+        if (this.slow > 30 && this.rt?.samples) { this.rt.samples = 0; this.rt.dispose(); this.aa = -1; this.hold = 600; }
+        else if (this.slow > 30 && this.budget > 1.3e6) { const was = Math.min(this.budget, full); this.cap = was * 0.95; this.capAge = 0; this.budget = Math.max(1.3e6, was * 0.74); this.hold = 900; this.resize(); }
+        else if (this.slow < 3 && !this.hold && this.budget < full && this.budget * 1.3 < this.cap) { this.budget *= 1.3; this.hold = 240; this.resize(); }
+        else if (this.slow < 3 && !this.hold && this.budget >= full && this.aa === 0 && this.rt) { this.rt.samples = 4; this.rt.dispose(); this.aa = 1; this.hold = 600; }
         this.count = 30; this.slow = 0;
       }
     }
@@ -972,7 +993,7 @@ export class World {
     const rising = this.unfold(dt);
     this.animateVisitor(dt);
     for (const f of this.anim) f(t);
-    this.setClock();
+    if (Math.floor(t) !== this.sec) { this.sec = Math.floor(t); this.setClock(); }
     // the camera follows, a little ahead of the hall's middle line
     const half = (this.span * this.cam.aspect) / 2, reach = Math.max(0, HALF_X + 2 - half * 0.72);
     const tx = Math.max(-reach, Math.min(reach, this.pos.x + this.vel.x * 0.5)), tz = this.pos.z * 0.4 - 1.4;
@@ -996,7 +1017,7 @@ export class World {
         this.setHinge(this.openI, 0); this.openI = null; this.ev.closed();
       }
     }
-    this.rings.forEach((r, i) => (r.material as THREE.MeshBasicMaterial).color.set(i === this.nearI ? this.c.cobalt : this.c.c500));
+    if (this.ringI !== this.nearI) { this.ringI = this.nearI; this.rings.forEach((r, i) => (r.material as THREE.MeshBasicMaterial).color.set(i === this.nearI ? this.c.cobalt : this.c.c500)); }
     const mm = this.marker.material as THREE.Material; if (mm.opacity > 0) mm.opacity = Math.max(0, mm.opacity - dt * (this.target ? 0.4 : 3));
     // shadows are redrawn every frame only while something large moves
     if (this.settle > 0) { this.settle -= dt; if ((this.look += dt) > 0.6) { this.look = 0; this.gather(); } }
@@ -1004,7 +1025,7 @@ export class World {
     if (this.bake > 0) { this.bake--; this.r.shadowMap.needsUpdate = true; }
     if (!this.rt) { this.r.render(this.scene, this.cam); return; }
     // through the lens: sharp where the visitor stands, soft in front and behind; with a book open, sharp on the book and the hall falls away
-    const zf = -new THREE.Vector3(this.pos.x, 1.2, this.pos.z).applyMatrix4(this.cam.matrixWorldInverse).z, o = ease(this.o);
+    const zf = -this.v3.set(this.pos.x, 1.2, this.pos.z).applyMatrix4(this.cam.matrixWorldInverse).z, o = ease(this.o);
     this.lens.uniforms.f.value.set(zf + (BD - zf) * o, 7.5 - 5.5 * o, 26 - 16 * o, 3.1 + Math.log2(this.lens.uniforms.nf.value.z));
     this.r.setRenderTarget(this.rt); this.r.render(this.scene, this.cam);
     this.r.setRenderTarget(null); this.r.render(this.lensScene, this.lensCam);
@@ -1086,7 +1107,8 @@ export class World {
       const mat = mesh.material as (THREE.Material & { map?: THREE.Texture }) | undefined;
       if (mat && !Array.isArray(mat)) { mat.map?.dispose(); mat.dispose(); }
     });
-    this.rt?.dispose();
+    this.rt?.dispose(); this.lens?.dispose();
+    NOISE.value?.dispose(); NOISE.value = null;
     this.r.dispose();
     this.r.forceContextLoss();
   }

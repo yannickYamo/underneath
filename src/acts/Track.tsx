@@ -107,9 +107,8 @@ export default function Track() {
   const res = S.resAt(roi);
   const rb = res(AZ * 2, EL_BOT * 2); // outside any window: the base resolution
   const pat = S.pattern(); // the distance-matched rows, when that pattern is on
-  const mm = useMemo(() => matchedRows(S.f, S.h), [S.f, S.h]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mm = useMemo(() => matchedRows(S.f, S.h), [S.f, S.h]);
   const baseRows = useMemo(() => (pat ?? lattice(rb)).map((e) => arc(e, S.h)).filter((a): a is P3[] => !!a),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [rb, S.h, pat]);
   const roiKey = roi ? [roi.az0, roi.az1, roi.el0, roi.el1].map((v) => Math.round(v / (0.25 * DEG))).join(',') : '';
   const roiRows = useMemo(() => (roi ? lattice(0.1 * DEG, roi.el0, roi.el1).map((e) => arc(e, S.h, roi.az0, roi.az1, 8)).filter((a): a is P3[] => !!a) : []),

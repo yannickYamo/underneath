@@ -1,14 +1,18 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { Hero, MACHINES } from './ui/Hero';
-import { Boundary } from './ui/Boundary';
-import Song from './acts/Song';
-import Rank from './acts/Rank';
-import Photo from './acts/Photo';
-import Track from './acts/Track';
-import Learn from './acts/Learn';
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 
-const acts = [Song, Rank, Photo, Track, Learn];
+/* The entry is small: the hall, the page and the five machines each arrive as their own piece. */
+const loadActs = () => import('./acts');
+const acts = [0, 1, 2, 3, 4].map((i) => lazy(() => loadActs().then((m) => ({ default: m.default[i] }))));
 const Museum = lazy(() => import('./museum/Museum'));
+const Page = lazy(() => import('./Page'));
+
+/** If the hall cannot be built or fetched, the page has the same five machines. */
+class Fallback extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(err: Error) { console.error('[museum]', err); if (location.hash !== '#page') location.hash = '#page'; }
+  render() { return this.state.failed ? null : this.props.children; }
+}
 
 /* The museum is the front door; '#page' and the act anchors open the same five machines as one page. */
 const canDraw = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
@@ -38,26 +42,10 @@ export default function App() {
     window.addEventListener('hashchange', f);
     return () => window.removeEventListener('hashchange', f);
   }, []);
-  // an address that names a machine opens the page at that machine
-  useEffect(() => { if (!museum && location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView(); }, [museum]);
+  // once the hall is up, fetch the machines and write the song's tunes while nothing else is happening
+  useEffect(() => { if (!museum) return; const t = setTimeout(() => { loadActs().then((m) => m.warm(), () => {}); }, 2500); return () => clearTimeout(t); }, [museum]);
   const sheet = leaf && <div className={`leaf ${leaf}`} aria-hidden="true" />;
-  if (museum) return <><Suspense fallback={<p className="wait">Opening the hall…</p>}><Museum acts={acts} brand={<Brand />} onPage={toPage} /></Suspense>{sheet}</>;
-  return (
-    <>
-      <nav className="nav" aria-label="Machines">
-        <div className="wrap">
-          <a className="brand" href="#top"><Brand />Underneath</a>
-          {canDraw && <a className="l" href="#museum">Walk the museum</a>}
-          {MACHINES.map((m) => <a key={m.id} className="l" href={`#${m.id}`}>{String(m.n).padStart(2, '0')} {['The song', 'The rank', 'The photo', 'The track', 'The network'][m.n - 1]}</a>)}
-        </div>
-      </nav>
-      <main id="top">
-        <Hero />
-        {acts.map((A, i) => (
-          <Boundary key={i} name={MACHINES[i].title}><A /></Boundary>
-        ))}
-      </main>
-      {sheet}
-    </>
-  );
+  const wait = <p className="wait">Opening…</p>;
+  if (museum) return <><Fallback><Suspense fallback={wait}><Museum acts={acts} brand={<Brand />} onPage={toPage} /></Suspense></Fallback>{sheet}</>;
+  return <><Suspense fallback={wait}><Page brand={<Brand />} canDraw={canDraw} /></Suspense>{sheet}</>;
 }
