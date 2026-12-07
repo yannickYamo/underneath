@@ -25,9 +25,23 @@ function useFit(ref: React.RefObject<HTMLElement | null>, key: unknown) {
     block (with no block nested inside) split into its lines, each free to break after a relation. */
 const wrapTex = (src: string, opts: katex.KatexOptions) => {
   const m = /^\s*\\begin\{aligned\}([\s\S]*)\\end\{aligned\}\s*$/.exec(src);
-  const lines = m && !/\\begin\{/.test(m[1]) ? m[1].split(/\\\\(?:\[[^\]]*\])?/) : [src];
-  return lines.map((l) => katex.renderToString(`\\displaystyle ${l.replace(/&/g, '')}`, { ...opts, displayMode: false })).join('<br>');
+  const split = !!m && !/\\begin\{/.test(m[1]);
+  const lines = split ? m[1].split(/\\\\(?:\[[^\]]*\])?/).map((l) => l.replace(/&/g, '')) : [src];
+  return lines.map((l) => katex.renderToString(`\\displaystyle ${l}`, { ...opts, displayMode: false })).join('<br>');
 };
+/** A derivation sentence written as plain text: x_y, x_{yz} and x^k become real sub- and superscripts. */
+const SUBSUP = /([A-Za-zΔθλσ\d)])([_^])(\{[^}]+\}|[A-Za-z0-9]+)/g;
+function prose(s: ReactNode): ReactNode {
+  if (typeof s !== 'string' || !/[_^]/.test(s)) return s;
+  const out: ReactNode[] = []; let last = 0, k = 0;
+  for (const m of s.matchAll(SUBSUP)) {
+    const i = m.index! + m[1].length, t = m[3].replace(/^\{|\}$/g, '');
+    out.push(s.slice(last, i), m[2] === '_' ? <sub key={k++}>{t}</sub> : <sup key={k++}>{t}</sup>);
+    last = i + m[2].length + m[3].length;
+  }
+  out.push(s.slice(last));
+  return out;
+}
 /** TeX rendered by KaTeX (display by default). `wrap` sets it in text style at display size, so a long
     line can break after a relation or an operator, as a derivation line should. */
 export function Tex({ children, inline = false, wrap = false }: { children: string; inline?: boolean; wrap?: boolean }) {
@@ -256,7 +270,7 @@ export function Act(p: {
                               <ol>
                                 {s.deep.map((d, k) => (
                                   <li key={k} style={{ animationDelay: `${Math.min(k, 8) * 45}ms` }}>
-                                    <p>{d.say}</p>
+                                    <p>{prose(d.say)}</p>
                                     {d.tex && <Tex wrap>{d.tex}</Tex>}
                                     {d.live && <Live bare params={s.params}>{d.live}</Live>}
                                   </li>

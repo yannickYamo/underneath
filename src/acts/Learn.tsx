@@ -498,7 +498,7 @@ export default function Learn() {
           live: Number.isFinite(perDigit) ? T`\text{along }\lambda_{\max}:\ |r|=${f(rate)},\ \ ${f(perDigit, 1)}\ \text{steps per tenfold shrink}` : Number.isFinite(rate) ? T`\text{along }\lambda_{\max}:\ |r|=${f(rate)}\ \ \text{grows}` : undefined },
       ] },
     { title: 'Let the rule bend',
-      body: <><p>With no hidden units the seam is a straight line, and a ring defeats it. Each hidden unit adds one soft fold, and together they bend the seam around the examples. Two spirals need the most folds: try {UNITS[UNITS.length - 1]}.</p><p className="step-where">Here W<sub>1</sub>, b<sub>1</sub> are the hidden layer’s weights, tanh bends the point, w<sub>2</sub>, b<sub>2</sub> weigh the folds, and σ turns the result into a probability.</p></>,
+      body: <><p>With no hidden units the seam is a straight line, and a ring defeats it. Each hidden unit adds one soft fold, and together they bend the seam around the examples. Two spirals need the most folds: try {UNITS[UNITS.length - 1]}.</p><p className="step-where">Here W<sub>1</sub>, b<sub>1</sub> are the hidden layer’s weights, tanh squashes each unit’s sum into a soft fold, w<sub>2</sub>, b<sub>2</sub> weigh the folds, and σ turns the result into a probability.</p></>,
       sym: T`p_\theta(x)=\sigma\big(w_2\!\cdot\tanh(W_1x+b_1)+b_2\big)`,
       figure: weights,
       live: T`H=${Ph},\ \ |\theta|=${nTheta}\text{ weights},\ \ \text{accuracy }${acc}\%`,
@@ -536,7 +536,7 @@ export default function Learn() {
   const readouts: Readout[] = [
     { label: 'loss', value: Number.isFinite(Lnow) ? Lnow : '—', digits: 3 },
     { label: 'accuracy', value: N0 ? Math.round(100 * e.acc) : '—', suffix: '%', answer: e.acc === 1 },
-    { label: 'largest safe step', value: Number.isFinite(bound) ? bound : '—', digits: 2, answer: Number.isFinite(bound) && !over },
+    ...(Number.isFinite(bound) ? [{ label: 'largest safe step', value: bound, digits: 2, answer: !over }] : []),
   ];
 
   // the close: whether the network learned the reader's examples, and what decided it

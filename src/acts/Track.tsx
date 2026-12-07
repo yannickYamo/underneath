@@ -39,8 +39,8 @@ function busShadow(h: number): P3[] {
   return [...lo.slice(0, -1), ...up.slice(0, -1)].map(([x, y]) => [x, y, 0] as P3);
 }
 /** The 95% ellipse of a ground estimate, as world points. */
-function ellipse(m: number[], P: number[][]): P3[] {
-  const e = ell(P), out: P3[] = [];
+function ellipse(m: number[], P: number[][], r0 = 0): P3[] {
+  const e = ell(r0 ? P.map((row, i) => row.map((v, j) => (i === j && i < 2 ? v + r0 : v))) : P), out: P3[] = [];
   for (let i = 0; i <= 48; i++) {
     const u = (i / 48) * 2 * Math.PI, a = K95 * Math.sqrt(e.l1) * Math.cos(u), b = K95 * Math.sqrt(e.l2) * Math.sin(u);
     out.push([m[0] + a * Math.cos(e.th) - b * Math.sin(e.th), m[1] + a * Math.sin(e.th) + b * Math.cos(e.th), 0.02]);
@@ -182,7 +182,7 @@ export default function Track() {
       {/* what the filter believes */}
       {step >= 1 && S.est && S.P && (
         <>
-          {poly(ellipse(S.est, S.P), { fill: 'var(--accent)', fillOpacity: 0.12, stroke: 'var(--accent)', strokeWidth: 1.2 })}
+          {poly(ellipse(S.est, S.P, step === 2 ? S.sz * S.sz : 0), { fill: 'var(--accent)', fillOpacity: 0.12, stroke: 'var(--accent)', strokeWidth: 1.2 })}
           {S.estTrail.length > 1 && <Wire pts={S.estTrail.map(([x, y]) => [x, y, 0.02] as P3)} tone="accent" width={1.2} opacity={0.7} />}
         </>
       )}
@@ -281,7 +281,7 @@ export default function Track() {
     },
     {
       title: 'Same person, same ID?',
-      body: <><p>Behind the bus no detection arrives, so the filter only predicts and the ring widens. When someone steps out, the filter measures how far they land from its guess, in standard deviations. Inside the ring it is the same person and keeps the ID; outside, the sensor counts someone new.</p><p className="step-where">Here y is the innovation, the detection minus the prediction, S its covariance, and m the <b>Mahalanobis distance</b>; the ring is m ≤ {fmt(K95, 2)}.</p></>,
+      body: <><p>Behind the bus no detection arrives, so the filter only predicts and the ring widens. When someone steps out, the filter measures how far they land from its guess, in standard deviations. Inside the ring, now the gate, it is the same person and keeps the ID; outside, the sensor counts someone new.</p><p className="step-where">Here y is the innovation, the detection minus the prediction, S its covariance, and m the <b>Mahalanobis distance</b>; the ring is m ≤ {fmt(K95, 2)}.</p></>,
       sym: T`\begin{aligned}&m^2=y^{\top}S^{-1}y\\&m\le\sqrt{-2\ln ${fmt(1 - CONF, 2)}}=${fmt(K95, 2)}\ \Rightarrow\ \text{same ID}\end{aligned}`,
       figure: Pm,
       live: B
@@ -298,9 +298,9 @@ export default function Track() {
         { say: 'With no detection the correction is skipped. P_pp, P_pv and P_vv are the position, cross and velocity variances along one axis; after t seconds unseen the position variance has grown to', tex: T`P_{pp}(t)=P_{pp}+2t\,P_{pv}+t^{2}P_{vv}+\frac{q\,t^{3}}{3}`, live: T`t=${fmt(S.lostFor, 1)}\text{ s}` },
         { say: `A detection z counts as a return when nothing was seen for more than ${REACQ} s. The innovation y = z − Hx̂⁻ has covariance S = HP⁻Hᵀ + R; dividing by S measures the miss in standard deviations, stretched along the directions the filter is unsure of.`, tex: T`m^2=y^{\top}S^{-1}y` },
         { say: 'If it really is the same person and the errors are Gaussian, y is Gaussian with covariance S, so m² follows a chi-square law with 2 degrees of freedom, whose tail has a closed form.', tex: T`P\big(m^2>g\big)=e^{-g/2}` },
-        { say: `Set that tail to ${fmt(1 - CONF, 2)}: the gate g keeps the right person ${PCT}% of the time. Its boundary is the ring in the scene; its half-axes a_i come from the eigenvalues λ_i of the position block of P.`, tex: T`g=-2\ln ${fmt(1 - CONF, 2)}=${fmt(K95 * K95, 2)},\qquad a_i=\sqrt{g\,\lambda_i}`, live: T`a_1=${E ? fmt(K95 * Math.sqrt(E.l1), 2) : '0'}\text{ m},\ a_2=${E ? fmt(K95 * Math.sqrt(E.l2), 2) : '0'}\text{ m}` },
-        { say: 'The trade-off: a larger gate keeps more true returns, but a stranger passing nearby could then take the ID. The chance that a stranger lands inside grows with the ring’s area, π a₁a₂, times how many people walk there per square metre.', tex: T`P(\text{stranger inside})\approx\rho\,\pi\,a_1a_2`, live: T`\pi a_1a_2=${E ? fmt(Math.PI * K95 * K95 * Math.sqrt(E.l1 * E.l2), 1) : '0'}\text{ m}^2` },
-        { say: 'Two ways to lose the ID. Turn back behind the bus and you come out far from the guess: m is large. Or stay unseen too long and the ring outgrows the street; the track is dropped and the next detection starts a new ID.', tex: T`\operatorname{tr}P>${DROP}\text{ m}^2\ \Rightarrow\ \text{track dropped}`, live: S.P ? T`\operatorname{tr}P=${fmt(S.P[0][0] + S.P[1][1], 1)}\text{ m}^2` : undefined },
+        { say: `Set that tail to ${fmt(1 - CONF, 2)}: the gate g keeps the right person ${PCT}% of the time. In this step the ring in the scene is that gate: its half-axes a_i come from the eigenvalues λ_i of S, the filter’s position covariance plus the noise R of a detection with ${MIN_ROWS} rows.`, tex: T`g=-2\ln ${fmt(1 - CONF, 2)}=${fmt(K95 * K95, 2)},\qquad a_i=\sqrt{g\,\lambda_i}`, live: T`a_1=${E ? fmt(K95 * Math.sqrt(E.l1), 2) : '0'}\text{ m},\ a_2=${E ? fmt(K95 * Math.sqrt(E.l2), 2) : '0'}\text{ m}` },
+        { say: 'The trade-off: a larger gate keeps more true returns, but a stranger passing nearby could then take the ID. The chance that a stranger lands inside grows with the ring’s area, π a₁a₂, times how many people walk there per square metre.', tex: T`P(\text{stranger inside})\approx\rho\,\pi\,a_1a_2`, live: T`\pi a_1a_2=${E ? (Math.PI * K95 * K95 * Math.sqrt(E.l1 * E.l2)).toPrecision(2) : '0'}\text{ m}^2` },
+        { say: 'Two ways to lose the ID. Turn back behind the bus and you come out far from the guess: m is large. Or stay unseen too long and the ring outgrows the street; the track is dropped and the next detection starts a new ID.', tex: T`\operatorname{tr}P>${DROP}\text{ m}^2\ \Rightarrow\ \text{track dropped}`, live: S.P ? T`\operatorname{tr}P=${(S.P[0][0] + S.P[1][1]).toPrecision(2)}\text{ m}^2` : undefined },
       ],
     },
     {
@@ -373,7 +373,7 @@ export default function Track() {
 
   return (
     <Act id="track" n={4} title="Know it's the same person after a bus"
-      lede="A smart sensor at a crossing counts people. When someone walks behind a bus and comes out, it has to know it is the same person, not count them twice."
+      lede="A sensor on a pole counts people crossing the street, and must not count someone twice just because a bus hid them."
       flow="A lidar on a pole sweeps the street in rows of laser light, and the sensor labels each cluster of points a person with an ID. A Kalman filter predicts where that person goes and draws a ring where they must be. Whoever steps out from behind the bus inside the ring keeps the ID; outside it, the sensor counts someone new. Aiming the laser rows at the ring finds them the moment they appear."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free
       hint="drag on the street to move the walker" readouts={readouts} outcome={outcome}

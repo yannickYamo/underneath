@@ -257,7 +257,7 @@ export default function Song() {
       <Label at={[TX, TY + 0.75, 0]} align="end" size={fs}>{step === 3 ? `${narrow ? 'snippet starts' : 'where in the song the snippet starts'}, 0 → ${TUNE_S - P.snipS} s` : `time → ${P.snipS} s`}</Label>
       {board > 0.6 && !narrow && NAMES.map((t, ti) => <Label key={t} at={[-0.15, 0.35 + ti * 1.17 + 0.31, 0]} align="end" size={fs} tone={V.clear && ti === V.w ? 'accent' : undefined}>{t}</Label>)}
       {step < 3 && !narrow && <g key="loud"><Wire pts={[[-0.12, TY, 0], [-0.12, TY, HMAX]]} width={0.8} opacity={0.7} /><Label at={[-0.12, TY, HMAX + 0.12]} align="middle" size={fs}>loudness (dB)</Label></g>}
-      {step < 3 && !narrow && <Label at={[TX + 0.5, 0.6, 0]} size={fs}>{`${SR / 2000} kHz`}</Label>}
+      {step < 3 && !narrow && <Label at={[TX + 0.9, 0.6, 0]} size={fs}>{`${SR / 2000} kHz`}</Label>}
       {step < 3 && !narrow && <Label at={[TX + 0.5, TY - 0.2, 0]} size={fs}>frequency 0 Hz</Label>}
     </IsoScene>
   );
@@ -335,7 +335,7 @@ export default function Song() {
   const pN: ParamDef = { label: 'slice length, N samples', value: P.N, values: [256, 512, 1024], set: (n) => setParam({ N: n, hop: n / 2 }) };
   const pT: ParamDef = { label: 'playhead, seconds', value: hd, min: 0, max: P.snipS - 0.01, step: 0.05, set: (v) => { touched.current = true; sweep.current = false; setHead(v); } };
   const pR: ParamDef = { label: 'peaks per second', value: P.perSec, min: 4, max: 60, step: 1, set: (v) => setParam({ perSec: v }) };
-  const pZ: ParamDef = { label: 'bar noise, percent', value: noisePct, min: 0, max: 100, step: 5, set: (v) => setNoise(v / 100) };
+  const pZ: ParamDef = { label: 'room noise, percent', value: noisePct, min: 0, max: 100, step: 5, set: (v) => setNoise(v / 100) };
   const pC: ParamDef = { label: 'pairs per peak', value: P.fan, min: 1, max: 10, step: 1, set: (v) => setParam({ fan: v }) };
   const pS: ParamDef = { label: 'where in the song the snippet starts, seconds', value: startS, min: 0, max: Math.floor((TUNE_S - P.snipS) / START_STEP) * START_STEP, step: START_STEP, set: (v) => setStart(align(v * SR, P)) };
   const snrTxt = Number.isFinite(sn.snr) ? `${fmt(sn.snr, 1)} dB` : 'none';
@@ -351,7 +351,7 @@ export default function Song() {
   const steps: Step[] = [
     {
       title: 'Split the sound into frequencies',
-      body: <p>Drag across the sound. The <b>Fourier transform</b> splits each short slice of N samples into N/2 <b>bins</b>, one per band of frequency (pitch). A longer slice separates close frequencies but blurs timing.</p>,
+      body: <><p>Drag across the sound. The <b>Fourier transform</b> splits each short slice of N samples into N/2 <b>bins</b>, one per band of frequency (pitch). A longer slice separates close frequencies but blurs timing.</p><p className="step-where">Here x<sub>n</sub> are the samples, w<sub>n</sub> a window that fades the slice’s ends, X<sub>k</sub> bin k, and f<sub>s</sub> the samples per second.</p></>,
       sym: T`\begin{aligned}&X_k=\sum_{n<N}x_n\,w_n\,e^{-2\pi i kn/N}\\&\Delta f=f_s/N\end{aligned}`,
       figure: <SliceFig raw={fr.raw} win={fr.win} w={fr.w} spec={spec.a} top={spec.top} run={!reduce && (idle || !!play || scrubbing)} />,
       live: T`\begin{aligned}&N=${bind('N', P.N)}:\ \Delta f=${fmt(df, 1)}\text{ Hz},\ \Delta t=${fmt(winMs, 0)}\text{ ms}\\&t=${bind('t', fmt(hd, 2))}\text{ s}:\ \text{loudest }${tx(spec.topHz)}\text{ Hz}\end{aligned}`,
@@ -374,13 +374,13 @@ export default function Song() {
     },
     {
       title: 'Keep the peaks',
-      body: <p>Keep only the <b>peaks</b>: cells louder than every cell within ±{P.dm} slices and ±{P.dk} bins, at most {P.perSec} per second. Noise lifts the quiet background. A peak survives while it stays above it.</p>,
+      body: <><p>Keep only the <b>peaks</b>: cells louder than every cell within ±{P.dm} slices and ±{P.dk} bins, at most {P.perSec} per second. Noise lifts the quiet background. A peak survives while it stays above it.</p><p className="step-where">Here S(m, k) is the loudness of slice m and bin k, a = {P.dm} slices and b = {P.dk} bins.</p></>,
       sym: T`\begin{aligned}&(m,k)\text{ is a peak}\iff\\&S(m,k)=\max_{|\Delta m|\le a,\ |\Delta k|\le b}S\end{aligned}`,
       live: T`\begin{aligned}&\le${bind('r', P.perSec)}/\text{s}\times${P.snipS}\text{ s}\Rightarrow${sn.pk.length}\text{ peaks}\\&\text{noise }${bind('z', noisePct)}\%\ (\text{SNR }${Number.isFinite(sn.snr) ? fmt(sn.snr, 1) : T`\infty`}\text{ dB}):\ ${surv}\%\text{ survive}\end{aligned}`,
       params: { r: pR, z: pZ, N: pN },
       controls: <>
         <Param label="peaks per second" value={P.perSec} min={4} max={60} step={1} onChange={pR.set} />
-        <Param label="bar noise" value={noisePct} min={0} max={100} step={5} onChange={pZ.set} format={noiseTxt} />
+        <Param label="room noise" value={noisePct} min={0} max={100} step={5} onChange={pZ.set} format={noiseTxt} />
       </>,
       deep: [
         { say: <>A peak is a cell of the spectrogram that is at least as loud as every cell within a slices and b bins of it, with a = {P.dm} and b = {P.dk} here. It is a local summit of the landscape.</>, tex: T`\begin{aligned}&S(m,k)\ge S(m',k')\ \text{ whenever}\\&|m'-m|\le a,\quad |k'-k|\le b\end{aligned}`, live: T`(2\cdot${P.dm}+1)(2\cdot${P.dk}+1)=${(2 * P.dm + 1) * (2 * P.dk + 1)}\text{ cells, one peak}` },
@@ -458,13 +458,13 @@ export default function Song() {
     head: named ? `The phone named your song: ${NAMES[tune]}.` : clearAll ? `The phone got it wrong: it heard ${NAMES[wAll]}.` : 'The phone could not name the song.',
     chose: [
       { k: 'song playing', v: NAMES[tune], opts: NAMES.map((t, v) => ({ t, on: v === tune, pick: () => chooseTune(v) })) },
-      { k: 'bar noise', v: noiseTxt(noisePct), param: pZ },
+      { k: 'room noise', v: noiseTxt(noisePct), param: pZ },
       { k: 'peaks per second', v: `${P.perSec}`, param: pR },
       { k: 'pairs per peak', v: `${P.fan}`, param: pC },
     ],
     trail: [
       { fig: sn.pk.length, unit: 'peaks kept', say: <>The phone keeps only the loudest points in {P.snipS} seconds of sound.</> },
-      { fig: surv, suffix: '%', unit: 'survive the noise', share: surv / 100, say: <>At <b>{noisePct}%</b> noise, this many of them are really the song. The rest are the bar.</> },
+      { fig: surv, suffix: '%', unit: 'survive the noise', share: surv / 100, say: <>At <b>{noisePct}%</b> noise, this many of them are really the song. The rest are the room's noise.</> },
       { fig: sn.hs.length, unit: 'fingerprints', say: <>Each peak is paired with up to <b>{P.fan}</b> peaks after it. Each pair is one fingerprint.</> },
       { fig: bests[wAll], unit: `votes for ${NAMES[wAll]}`, share: bests[wAll] / Math.max(1, bests[wAll] + runAll), answer: named,
         say: named ? <>They all agree on where in the song you are. The runner-up got <b>{runAll}</b>.</>
@@ -474,7 +474,7 @@ export default function Song() {
     why: named ? <>That many votes in one place cannot be luck. So the phone is sure.</>
       : clearAll ? <>The noise drowned most of {NAMES[tune]}. What was left looked like another song.</>
       : <>A lead this small could be luck, so the phone stays silent.</>,
-    next: named ? (noisePct >= 90 ? 'Still right. Now keep fewer peaks and see when it fails.' : 'Raise the bar noise and see when it fails.') : 'Lower the noise and the answer comes back.',
+    next: named ? (noisePct >= 90 ? 'Still right. Now keep fewer peaks and see when it fails.' : 'Raise the room noise and see when it fails.') : 'Lower the noise and the answer comes back.',
   };
 
   return (

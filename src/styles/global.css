@@ -74,7 +74,8 @@ h2 { font-weight: 400; font-size: var(--step-2); line-height: 1.05; letter-spaci
 .live.bare .eq { margin: 0 0 2px; }
 /* a number the reader can drag */
 .live [data-p] { position: relative; z-index: 1; cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; border-bottom: 1px dashed var(--accent); padding: 0 1px 1px; border-radius: 2px; transition: background-color var(--dur-quick) var(--ease-out); }
-.live [data-p]:hover, .live [data-p].held { background: color-mix(in srgb, var(--accent) 14%, transparent); border-bottom-style: solid; }
+.live [data-p].held { background: color-mix(in srgb, var(--accent) 14%, transparent); border-bottom-style: solid; }
+@media (hover: hover) { .live [data-p]:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); border-bottom-style: solid; } }
 .live [data-p]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* the full derivation, on demand */
 .deep { margin-top: 14px; }
@@ -182,7 +183,7 @@ h2 { font-weight: 400; font-size: var(--step-2); line-height: 1.05; letter-spaci
 .param-h output { font: var(--step--1) var(--font-mono); color: var(--text); }
 .param .elastic-slider { color: var(--text); min-height: 32px; }
 .seg { display: flex; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; }
-.seg button { flex: 1; min-height: 40px; background: none; border: 0; border-right: 1px solid var(--line); cursor: pointer; font-size: 14px; color: var(--text-quiet); transition: background-color var(--dur-quick) ease, color var(--dur-quick) ease; }
+.seg button { flex: 1 1 auto; white-space: nowrap; padding-inline: 10px; min-height: 40px; background: none; border: 0; border-right: 1px solid var(--line); cursor: pointer; font-size: 14px; color: var(--text-quiet); transition: background-color var(--dur-quick) ease, color var(--dur-quick) ease; }
 .seg button:last-child { border-right: 0; }
 .seg button[aria-checked="true"] { background: var(--text); color: var(--bone-50); }
 .seg button:active, .btn:active { transform: scale(0.97); }

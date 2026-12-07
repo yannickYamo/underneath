@@ -170,8 +170,10 @@ export class LidarTrack {
         const s = this.sz / Math.sqrt(this.seen / MIN_ROWS), R = s * s, P = this.P;
         const a = P[0][0] + R, b = P[0][1], c = P[1][1] + R, det = a * c - b * b, Si = [[c / det, -b / det], [-b / det, a / det]];
         const y = [z[0] - this.est[0], z[1] - this.est[1]];
-        // a return after being unseen is the same person only if it lands inside the ring: a Mahalanobis gate
-        const back = gap > REACQ, m = back ? Math.sqrt(y[0] * (Si[0][0] * y[0] + Si[0][1] * y[1]) + y[1] * (Si[1][0] * y[0] + Si[1][1] * y[1])) : 0;
+        // a return after being unseen is the same person only if it lands inside the gate: a Mahalanobis test on
+        // S = P + R0, with R0 the noise of a detection that just clears the bar of MIN_ROWS rows (the gate drawn in the scene)
+        const R0 = this.sz * this.sz, ga = P[0][0] + R0, gc = P[1][1] + R0, gd = ga * gc - b * b;
+        const back = gap > REACQ, m = back ? Math.sqrt((gc * y[0] * y[0] - 2 * b * y[0] * y[1] + ga * y[1] * y[1]) / gd) : 0;
         if (back) this.back = { gap, m, kept: m <= K95 };
         if (back && m > K95) { this.start(z); this.K = 0; } else {
           const K = mul(P.map((r) => [r[0], r[1]]), Si);
