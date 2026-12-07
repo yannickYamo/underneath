@@ -40,9 +40,9 @@ export function Hero() {
       )}
       <div className="wrap hero-in">
         <div>
-          <div className="kick">five everyday machines, opened up</div>
-          <h1>The maths underneath the machines you use</h1>
-          <p className="lede">A phone names a song in a noisy bar. A search engine picks one page out of billions. A street sensor keeps track of a person a bus has hidden. Each runs on one beautiful idea. Open each machine and move its parts.</p>
+          <div className="kick">five everyday apps, opened up</div>
+          <h1>The maths underneath the apps you use every day</h1>
+          <p className="lede">Your phone names a song in a noisy room. A search engine finds one page in billions. Each runs on one beautiful idea. Pick one and play with it.</p>
           <ol className="toc">
             {MACHINES.map((x, i) => (
               <li key={x.id}>
@@ -54,7 +54,7 @@ export function Hero() {
           </ol>
         </div>
         <div ref={ref} className="hero-scene">
-          <IsoScene bounds={{ x0: -0.6, x1: span + 2 * P + 0.4, y0: -0.6, y1: span + 2 * P + 0.4, z0: -0.5, z1: 4.1 }} pad={0.02} label={`An isometric plinth built as ${M.name}`} style={{ width: '100%', height: '100%', display: 'block', overflow: 'visible' }}>
+          <IsoScene bounds={{ x0: -0.6, x1: span + 2 * P + 0.4, y0: -0.6, y1: span + 2 * P + 0.4, z0: -0.5, z1: 4.1 }} pad={0.02} label={`An isometric plinth standing for ${M.name}`} style={{ width: '100%', height: '100%', display: 'block', overflow: 'visible' }}>
             <Grid x0={-0.6} x1={span + 2 * P + 0.4} y0={-0.6} y1={span + 2 * P + 0.4} step={0.5} />
             <Box x={0} y={0} z={-0.45} w={span + 2 * P} d={span + 2 * P} h={0.45} tone="plinth" />
             {order.map((i) => {

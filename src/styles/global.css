@@ -43,7 +43,11 @@ h1 { font-weight: 400; font-size: var(--step-3); line-height: 1; letter-spacing:
 .act-head .kick { grid-column: 1 / -1; }
 @media (max-width: 900px) { .act-head { grid-template-columns: minmax(0, 1fr); } }
 h2 { font-weight: 400; font-size: var(--step-2); line-height: 1.05; letter-spacing: -0.03em; margin: 0; text-wrap: balance; }
-.act-head p { color: var(--text-quiet); font-size: 17px; margin: 0; max-width: 52ch; }
+.act-head p { color: var(--text-quiet); font-size: 16px; margin: 0; max-width: 56ch; }
+.act-intro { display: grid; gap: var(--space-2); }
+.act-head .act-lede { color: var(--text); font-size: 19px; line-height: 1.35; }
+.step-where { color: var(--text-quiet); font-size: 14px; margin-top: var(--space-2); }
+.act-head .act-go { color: var(--text); font-style: italic; }
 
 .flow { display: grid; grid-template-columns: minmax(0, 372px) minmax(0, 1fr); gap: var(--space-6); margin-top: var(--space-6); align-items: start; }
 .flow-stage { position: sticky; top: 76px; }
@@ -191,6 +195,9 @@ h2 { font-weight: 400; font-size: var(--step-2); line-height: 1.05; letter-spaci
 .btn:disabled { opacity: 0.45; cursor: default; }
 button.link { background: none; border: 0; padding: 10px 0; min-height: 44px; color: var(--accent-text); cursor: pointer; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
 .eq { overflow-x: auto; overflow-y: hidden; margin: 6px 0; font-size: 16px; }
+.eq.eq-wrap { white-space: normal; line-height: 1.5; }
+.eq.eq-wrap .katex .base { margin-block: 0.3em; }
+.eq.eq-wrap .katex { white-space: normal; }
 .katex-display { margin: 0.4em 0; text-align: left; }
 .katex-display > .katex { text-align: left; }
 @media (max-width: 600px) { .step-in .eq { font-size: 14px; } }

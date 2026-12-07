@@ -1,6 +1,6 @@
 /* Act 1. Name a song from five seconds of noise.
    The reader scrubs a playhead through the snippet and hears it. Behind the playhead the sound stands up as
-   a hairline landscape (time along, pitch into the distance, loudness as height); the scene keeps its peaks,
+   a hairline landscape (time along, frequency into the distance, loudness as height); the scene keeps its peaks,
    pairs them into fingerprints, and counts the votes the fingerprints cast up to the playhead.
    Every number on the page is computed from the snippet and the parameters. */
 import { useMemo, useRef, useState } from 'react';
@@ -11,7 +11,7 @@ import { Box, Dot, IsoScene, Label, Plane, Wire, proj, toWorld, type P3 } from '
 import { useEased, useFrame, useOnScreen } from '../lib/anim';
 import { fmt, rng } from '../lib/num';
 import { useSvgScale } from './rank/useSvgScale';
-import { DEFAULTS, NAMES, SR, TUNE_S, binGainDb, chancePerBin, frameOf, hitsOf, library, makeSnippet, slice, votesUpTo, zoneOf, type Params, type Peak, type Snippet } from './song/dsp';
+import { DEFAULTS, FLOOR_DB, LEAD, MIN_VOTES, NAMES, SR, TUNE_S, binGainDb, chancePerBin, frameOf, hitsOf, library, makeFFT, makeSnippet, slice, votesUpTo, zoneOf, type Params, type Peak, type Snippet } from './song/dsp';
 import { SliceFig } from './song/SliceFig';
 import { smooth } from '../lib/curve';
 import '../styles/song.css';
@@ -29,6 +29,10 @@ const SPAN = 14; // slices a vote spends in the air before it lands
 const START_STEP = 4096 / SR; // a whole number of slices at every slice length
 const tx = (x: number) => int(x).replace(/,/g, '{,}');
 const sci = (x: number) => { if (!(x > 0)) return '0'; const e = Math.floor(Math.log10(x)); return e >= -2 ? fmt(x, 3) : T`${fmt(x / 10 ** e, 1)}\times10^{${e}}`; };
+/** three significant figures, in TeX */
+const sig = (x: number) => { if (!(x > 0)) return '0'; const e = Math.floor(Math.log10(x)); return e >= -2 && e <= 3 ? fmt(x, Math.max(0, 2 - e)) : T`${fmt(x / 10 ** e, 2)}\times10^{${e}}`; };
+/** log10 of v! */
+const logFact = (v: number) => { let s = 0; for (let i = 2; i <= v; i++) s += Math.log10(i); return s; };
 
 /** A loudness curtain: a line of points with a fill down to the floor, so nearer curtains hide farther ones. */
 function Curtain({ pts, stroke, width = 0.8, opacity = 1 }: { pts: P3[]; stroke: string; width?: number; opacity?: number }) {
@@ -151,6 +155,12 @@ export default function Song() {
   }, [sliceDb, P.N]);
   const fr = useMemo(() => frameOf(sn.x, headKey / 40, P.N), [sn, headKey, P.N]);
   const near = sn.pk.filter((p) => Math.abs(p.m - mHead) <= P.dm);
+  // energy of the windowed slice, counted in time and in frequency (Parseval)
+  const energy = useMemo(() => {
+    const re = Float32Array.from(fr.win), im = new Float32Array(P.N); makeFFT(P.N)(re, im);
+    let t = 0, f = 0; for (let i = 0; i < P.N; i++) { t += fr.win[i] ** 2; f += re[i] ** 2 + im[i] ** 2; }
+    return { t, f: f / P.N };
+  }, [fr, P.N]);
 
   /* ---- fingerprints: the anchor nearest the playhead ---- */
   const anchors = useMemo(() => [...new Set(sn.hs.map((h) => h.a))], [sn]);
@@ -161,7 +171,7 @@ export default function Song() {
   /* ---- votes, counted up to the playhead ---- */
   const hits = useMemo(() => hitsOf(sn), [sn]);
   const V = useMemo(() => votesUpTo(hits, mHead), [hits, Math.floor(mHead)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const D = lib.frames - M + 1, fullBest = Math.max(5, ...sn.res.map((v) => v.best));
+  const D = lib.frames - M + 1, fullBest = Math.max(MIN_VOTES, ...sn.res.map((v) => v.best));
   const won = V.res[V.w], foundS = (won.at * P.hop) / SR;
   const right = V.clear && V.w === tune && won.at * P.hop === st;
   const towers = useMemo(() => {
@@ -229,7 +239,7 @@ export default function Song() {
 
   const sceneSvg = (
     <IsoScene svgRef={svgRef} bounds={{ x0: -0.4, x1: TX + 0.4, y0: -0.3, y1: TY + 1.0, z0: -0.35, z1: zTop + 0.2 }} pad={0.03}
-      label="The snippet's sound as a landscape: time along, pitch into the distance, loudness as height, with a playhead you can drag"
+      label="The snippet's sound as a landscape: time along, frequency into the distance, loudness as height, with a playhead you can drag"
       style={{ width: '100%', height: '100%', display: 'block', cursor: 'ew-resize' }}
       onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); drag.current = true; touched.current = true; sweep.current = false; setScrubbing(true); scrubTo(e.clientX, e.clientY); }}
       onPointerMove={(e) => { if (drag.current) scrubTo(e.clientX, e.clientY); }}
@@ -243,10 +253,12 @@ export default function Song() {
       {board > 0.02 && towers.map((b) => <Box key={b.key} x={b.x + 0.04} y={b.y} w={TX / NB - 0.08} d={0.62} h={b.h * board} tone={b.win ? 'answer' : 'slab'} />)}
       {rail}
       {flights}
-      <Label at={[-0.2, TY + 0.45, 0]} align="end" size={fs}>0 s</Label>
-      <Label at={[TX, TY + 0.75, 0]} align="end" size={fs}>{step === 3 ? `time shift → ${TUNE_S - P.snipS} s` : `time → ${P.snipS} s`}</Label>
+      {step < 3 && <Label at={[-0.2, TY + 0.45, 0]} align="end" size={fs}>0 s</Label>}
+      <Label at={[TX, TY + 0.75, 0]} align="end" size={fs}>{step === 3 ? `${narrow ? 'snippet starts' : 'where in the song the snippet starts'}, 0 → ${TUNE_S - P.snipS} s` : `time → ${P.snipS} s`}</Label>
+      {board > 0.6 && !narrow && NAMES.map((t, ti) => <Label key={t} at={[-0.15, 0.35 + ti * 1.17 + 0.31, 0]} align="end" size={fs} tone={V.clear && ti === V.w ? 'accent' : undefined}>{t}</Label>)}
+      {step < 3 && !narrow && <g key="loud"><Wire pts={[[-0.12, TY, 0], [-0.12, TY, HMAX]]} width={0.8} opacity={0.7} /><Label at={[-0.12, TY, HMAX + 0.12]} align="middle" size={fs}>loudness (dB)</Label></g>}
       {step < 3 && !narrow && <Label at={[TX + 0.5, 0.6, 0]} size={fs}>{`${SR / 2000} kHz`}</Label>}
-      {step < 3 && !narrow && <Label at={[TX + 0.5, TY - 0.2, 0]} size={fs}>pitch 0 Hz</Label>}
+      {step < 3 && !narrow && <Label at={[TX + 0.5, TY - 0.2, 0]} size={fs}>frequency 0 Hz</Label>}
     </IsoScene>
   );
 
@@ -260,7 +272,7 @@ export default function Song() {
     const m = svgEl.getScreenCTM(), hb = host.getBoundingClientRect();
     if (m) { const [X, Y] = proj(...target); const q = new DOMPoint(X, Y).matrixTransform(m); lead = [q.x - hb.left, q.y - hb.top]; }
   }
-  // the slice as a graph: pitch along, loudness up, a dotted grid on whole kilohertz, the loudest pitch flagged
+  // the slice as a graph: frequency along, loudness up, a dotted grid on whole kilohertz, the loudest frequency flagged
   const SW = cw - 18, SH = narrow ? 58 : 84, ST = 14, kHz = SR / 2000, last = spec.a.length - 1;
   const mini = (marks: number[]) => {
     const X = (k: number) => (k / last) * SW, Y = (v: number) => ST + SH - v * (SH - 3);
@@ -307,7 +319,7 @@ export default function Song() {
         </svg>
       )}
       {callout}
-      <button type="button" className="sg-play" aria-pressed={!!play} onClick={playIt}>{play ? 'playing' : '▶ play'}</button>
+      <button type="button" className="sg-play" aria-pressed={!!play} onClick={playIt}>{play ? 'playing' : '▶ hear the snippet'}</button>
     </>
   );
 
@@ -322,83 +334,110 @@ export default function Song() {
   const chooseTune = (v: number) => { setTune(v); setStart(randomStart(P)); sweep.current = !reduce; setHead(reduce ? P.snipS - 0.01 : 0); };
   const pN: ParamDef = { label: 'slice length, N samples', value: P.N, values: [256, 512, 1024], set: (n) => setParam({ N: n, hop: n / 2 }) };
   const pT: ParamDef = { label: 'playhead, seconds', value: hd, min: 0, max: P.snipS - 0.01, step: 0.05, set: (v) => { touched.current = true; sweep.current = false; setHead(v); } };
-  const pR: ParamDef = { label: 'peaks a second', value: P.perSec, min: 4, max: 60, step: 1, set: (v) => setParam({ perSec: v }) };
+  const pR: ParamDef = { label: 'peaks per second', value: P.perSec, min: 4, max: 60, step: 1, set: (v) => setParam({ perSec: v }) };
   const pZ: ParamDef = { label: 'bar noise, percent', value: noisePct, min: 0, max: 100, step: 5, set: (v) => setNoise(v / 100) };
   const pC: ParamDef = { label: 'pairs per peak', value: P.fan, min: 1, max: 10, step: 1, set: (v) => setParam({ fan: v }) };
   const pS: ParamDef = { label: 'where in the song the snippet starts, seconds', value: startS, min: 0, max: Math.floor((TUNE_S - P.snipS) / START_STEP) * START_STEP, step: START_STEP, set: (v) => setStart(align(v * SR, P)) };
+  const snrTxt = Number.isFinite(sn.snr) ? `${fmt(sn.snr, 1)} dB` : 'none';
+  const noiseTxt = (v: number) => `${v}% · SNR ${snrTxt}`;
+  const sliceTxt = (v: number) => `${v} · ${Math.round((v / SR) * 1000)} ms`;
+  const zoneS = (zone.dt * P.hop) / SR, zoneHz = (zone.dk * SR) / P.N;
+  const fact = (v: number) => { let f = 1; for (let i = 2; i <= v; i++) f *= i; return f; };
+  const C = (2 * P.dm + 1) * (2 * P.dk + 1), rhoDb = 10 * Math.log10(Math.log(100 * (C - 1))); // per-bin SNR that loses a note under 1% of the time
+  const ops = (P.N / 2) * Math.log2(P.N), semi = spec.topHz * (2 ** (1 / 12) - 1);
+  const keepPair = sn.survive * (1 - (1 - sn.survive) ** P.fan), libMax = P.fan * P.perSec * J * TUNE_S;
+  const pLog = won.best > 0 && lam > 0 ? Math.log10(J * D) + won.best * Math.log10(lam) - logFact(won.best) : 0;
+  const pTxt = pLog >= 0 ? T`\text{the bound is }\ge1\text{: it could be chance}` : pLog > -3 ? T`\le ${sig(10 ** pLog)}` : T`\le 10^{${Math.ceil(pLog)}}`;
   const steps: Step[] = [
     {
-      title: 'Split the sound into pitches',
-      body: <p>Drag across the sound. At each instant, the <b>Fourier transform</b> splits a short slice of it into pitches. A longer slice separates close pitches but blurs timing.</p>,
+      title: 'Split the sound into frequencies',
+      body: <p>Drag across the sound. The <b>Fourier transform</b> splits each short slice of N samples into N/2 <b>bins</b>, one per band of frequency (pitch). A longer slice separates close frequencies but blurs timing.</p>,
       sym: T`\begin{aligned}&X_k=\sum_{n<N}x_n\,w_n\,e^{-2\pi i kn/N}\\&\Delta f=f_s/N\end{aligned}`,
       figure: <SliceFig raw={fr.raw} win={fr.win} w={fr.w} spec={spec.a} top={spec.top} run={!reduce && (idle || !!play || scrubbing)} />,
       live: T`\begin{aligned}&N=${bind('N', P.N)}:\ \Delta f=${fmt(df, 1)}\text{ Hz},\ \Delta t=${fmt(winMs, 0)}\text{ ms}\\&t=${bind('t', fmt(hd, 2))}\text{ s}:\ \text{loudest }${tx(spec.topHz)}\text{ Hz}\end{aligned}`,
       params: { N: pN, t: pT },
-      controls: <Choice label="slice length, N" value={P.N} options={[256, 512, 1024].map((v) => ({ v, t: `${v}` }))} onChange={pN.set} />,
+      controls: <Choice label="slice length, N samples" value={P.N} options={[256, 512, 1024].map((v) => ({ v, t: sliceTxt(v) }))} onChange={pN.set} />,
       deep: [
-        { say: <>A microphone measures the air pressure f<sub>s</sub> = 8,000 times a second. A slice is N of those numbers in a row, so it lasts N/f<sub>s</sub> seconds.</>, tex: T`x_0,\ x_1,\ \dots,\ x_{N-1},\qquad \Delta t=\frac{N}{f_s}`, live: T`\Delta t=\frac{${bind('N', P.N)}}{8000}\text{ s}=${fmt(winMs, 0)}\text{ ms}` },
-        { say: 'Take a pure tone that fits exactly k whole cycles into the slice. Written as a point going round a circle, it is the test wave below. Its pitch is k cycles per slice.', tex: T`e^{2\pi i\,kn/N},\qquad f_k=\frac{k}{\Delta t}=\frac{k\,f_s}{N}` },
-        { say: <>The transform multiplies the slice by each test wave, turning backwards, and adds up. Where the sound holds that pitch the products line up and the sum is large; elsewhere they cancel. Each X<sub>k</sub> is one <b>bin</b>.</>, tex: T`\begin{aligned}&X_k=\sum_{n=0}^{N-1}x_n\,e^{-2\pi i\,kn/N}\\&x_n=A\sin\tfrac{2\pi k_0n}{N}\ \Rightarrow\ |X_{k_0}|=\tfrac{AN}{2}\end{aligned}`, live: T`k=${spec.top}:\ f_k=\frac{${spec.top}\cdot 8000}{${P.N}}=${tx(spec.topHz)}\text{ Hz}` },
-        { say: 'Neighbouring bins are one cycle per slice apart. That is the finest difference in pitch a slice can show. Bins above half the sampling rate only mirror those below, so N/2 are kept.', tex: T`\Delta f=f_{k+1}-f_k=\frac{f_s}{N},\qquad 0\le k<\tfrac{N}{2}`, live: T`\Delta f=\frac{8000}{${bind('N', P.N)}}=${fmt(df, 1)}\text{ Hz},\quad ${K}\text{ bins}` },
-        { say: 'A slice cuts the sound off mid-wave, and the sharp ends smear each note over every bin. A window that fades to zero at both ends removes the cut. The note keeps a clean peak, about two bins wide.', tex: T`\begin{aligned}&w_n=\tfrac12-\tfrac12\cos\frac{2\pi n}{N-1}\\&X_k=\sum_{n}x_n\,w_n\,e^{-2\pi i\,kn/N}\end{aligned}` },
+        { say: <>A microphone measures the air pressure f<sub>s</sub> = {int(SR)} times a second. A slice is N of those numbers in a row, so it lasts N/f<sub>s</sub> seconds.</>, tex: T`x_0,\ x_1,\ \dots,\ x_{N-1},\qquad \Delta t=\frac{N}{f_s}`, live: T`\Delta t=\frac{${bind('N', P.N)}}{${tx(SR)}}\text{ s}=${fmt(winMs, 0)}\text{ ms}` },
+        { say: 'Take a pure tone that fits exactly k whole cycles into the slice. Written as a point going round a circle, it is the test wave below. Its frequency is k cycles per slice.', tex: T`e^{2\pi i\,kn/N},\qquad f_k=\frac{k}{\Delta t}=\frac{k\,f_s}{N}` },
+        { say: <>The transform correlates the slice with each test wave: it multiplies by the wave's conjugate and adds up. Where the sound holds that frequency the products line up and the sum is large; elsewhere they cancel. Each X<sub>k</sub> is one <b>bin</b>.</>, tex: T`\begin{aligned}&X_k=\sum_{n=0}^{N-1}x_n\,e^{-2\pi i\,kn/N}\\&x_n=A\sin\tfrac{2\pi k_0n}{N}\ \Rightarrow\ |X_{k_0}|=\tfrac{AN}{2}\end{aligned}`, live: T`k=${spec.top}:\ f_k=\frac{${spec.top}\cdot ${tx(SR)}}{${P.N}}=${tx(spec.topHz)}\text{ Hz}` },
+        { say: 'Neighbouring bins are one cycle per slice apart. That is the finest difference in frequency a slice can show. Bins above half the sampling rate only mirror those below, so N/2 are kept.', tex: T`\Delta f=f_{k+1}-f_k=\frac{f_s}{N},\qquad 0\le k<\tfrac{N}{2}`, live: T`\Delta f=\frac{${tx(SR)}}{${bind('N', P.N)}}=${fmt(df, 1)}\text{ Hz},\quad ${K}\text{ bins}` },
+        { say: 'A slice cuts the sound off mid-wave, and the sharp ends smear each note over every bin. A Hann window fades to zero at both ends and removes the cut. The price: it lowers this leakage but widens each peak slightly, to about two bins.', tex: T`\begin{aligned}&w_n=\tfrac12-\tfrac12\cos\frac{2\pi n}{N-1}\\&X_k=\sum_{n}x_n\,w_n\,e^{-2\pi i\,kn/N}\end{aligned}` },
         { say: 'The length of a slice and the spacing of its bins are tied. Their product is always one: lengthen the slice to separate close notes and you no longer know when each began.', tex: T`\Delta f\cdot\Delta t=\frac{f_s}{N}\cdot\frac{N}{f_s}=1`, live: T`${fmt(df, 3)}\text{ Hz}\times${fmt(winMs / 1000, 3)}\text{ s}=1` },
         { say: 'Move the slice on by half its length, H = N/2, and repeat. The loudness in decibels of every slice m and bin k is the spectrogram: the landscape in the scene.', tex: T`\begin{aligned}&X^{(m)}_k=\sum_{n}x_{n+mH}\,w_n\,e^{-2\pi i\,kn/N}\\&S(m,k)=20\log_{10}\big|X^{(m)}_k\big|\end{aligned}`, live: T`${M}\text{ slices}\times${K}\text{ bins}=${tx(M * K)}\text{ cells}` },
+        { say: 'Nothing is lost on the way. Two different test waves cancel over a slice (they are orthogonal), so the energy of the slice summed over time equals its energy summed over the bins. This is Parseval’s theorem: the spectrogram rearranges the sound, it neither adds nor removes any.', tex: T`\begin{aligned}&\sum_{n=0}^{N-1}e^{2\pi i(k-l)n/N}=\begin{cases}N&k=l\\0&k\ne l\end{cases}\\&\sum_n|x_nw_n|^2=\frac1N\sum_{k=0}^{N-1}|X_k|^2\end{aligned}`, live: T`t=${bind('t', fmt(hd, 2))}\text{ s}:\ ${sig(energy.t)}=${sig(energy.f)}` },
+        { say: <>Straight from the sum, N bins of N products cost N² multiplications a slice. The fast Fourier transform (FFT) does better when N is a power of two. Let E<sub>k</sub> and O<sub>k</sub> be the transforms of the even- and odd-numbered samples: two transforms of half the size, joined by one multiplication per pair of bins. Halve again and again, log₂ N times:</>, tex: T`\begin{aligned}&X_k=E_k+e^{-2\pi ik/N}O_k,\quad X_{k+N/2}=E_k-e^{-2\pi ik/N}O_k\\&C(N)=2\,C(\tfrac N2)+\tfrac N2\ \Rightarrow\ C(N)=\tfrac N2\log_2N\end{aligned}`, live: T`N=${bind('N', P.N)}:\ N^2=${tx(P.N * P.N)}\ \text{vs}\ ${tx(ops)},\ ${Math.round((P.N * P.N) / ops)}\times\text{ fewer}` },
+        { say: 'A note rarely sits exactly on a bin. Read its frequency from the loudest bin and the error is at most half a bin. Halfway between two bins is the worst case: there the Hann window’s response W, taken half a bin off centre, is about 1.42 dB lower than at the centre. This scalloping loss is small next to the gain of the transform.', tex: T`|f-f_{\hat k}|\le\frac{\Delta f}{2},\qquad 20\log_{10}\frac{|W(\tfrac12)|}{|W(0)|}\approx-1.42\text{ dB}`, live: T`\tfrac{\Delta f}{2}=${fmt(df / 2, 1)}\text{ Hz}` },
+        { say: <>An edge: above half the sampling rate, the Nyquist frequency, a tone cannot be told apart from a lower one. A tone at f<sub>s</sub> − f gives the same samples as one at f, up to a sign. So sound is filtered below f<sub>s</sub>/2 before it is sampled (the Nyquist–Shannon sampling theorem).</>, tex: T`\sin\frac{2\pi(f_s-f)\,n}{f_s}=-\sin\frac{2\pi f\,n}{f_s}\quad\text{for every whole }n`, live: T`\tfrac{f_s}{2}=${tx(SR / 2)}\text{ Hz}:\ ${tx(SR / 2 + 1000)}\text{ Hz looks like }${tx(SR / 2 - 1000)}\text{ Hz}` },
+        { say: <>What it means here: two notes a semitone apart differ by a factor 2<sup>1/12</sup>, about 6% of the frequency. At the loudest frequency under the playhead that gap is the number of bins below. Below one bin, a slice cannot separate the two notes.</>, tex: T`f\,\big(2^{1/12}-1\big)\approx0.0595\,f`, live: T`${tx(spec.topHz)}\text{ Hz}:\ ${fmt(semi, 1)}\text{ Hz}=${fmt(semi / df, 2)}\text{ bins at }N=${bind('N', P.N)}` },
       ],
     },
     {
       title: 'Keep the peaks',
-      body: <p>Keep only the <b>peaks</b>: points louder than everything around them, about {P.perSec} a second. Bar noise raises the quiet background, not the peaks, so most survive.</p>,
+      body: <p>Keep only the <b>peaks</b>: cells louder than every cell within ±{P.dm} slices and ±{P.dk} bins, at most {P.perSec} per second. Noise lifts the quiet background. A peak survives while it stays above it.</p>,
       sym: T`\begin{aligned}&(m,k)\text{ is a peak}\iff\\&S(m,k)=\max_{|\Delta m|\le a,\ |\Delta k|\le b}S\end{aligned}`,
-      live: T`\begin{aligned}&\le${bind('r', P.perSec)}/\text{s}\times${P.snipS}\text{ s}\Rightarrow${sn.pk.length}\text{ peaks}\\&\text{noise }${bind('z', noisePct)}\%:\ ${surv}\%\text{ survive}\end{aligned}`,
+      live: T`\begin{aligned}&\le${bind('r', P.perSec)}/\text{s}\times${P.snipS}\text{ s}\Rightarrow${sn.pk.length}\text{ peaks}\\&\text{noise }${bind('z', noisePct)}\%\ (\text{SNR }${Number.isFinite(sn.snr) ? fmt(sn.snr, 1) : T`\infty`}\text{ dB}):\ ${surv}\%\text{ survive}\end{aligned}`,
       params: { r: pR, z: pZ, N: pN },
       controls: <>
-        <Param label="peaks a second" value={P.perSec} min={4} max={60} step={1} onChange={pR.set} />
-        <Param label="bar noise" value={noisePct} min={0} max={100} step={5} onChange={pZ.set} format={(v) => `${v}%`} />
+        <Param label="peaks per second" value={P.perSec} min={4} max={60} step={1} onChange={pR.set} />
+        <Param label="bar noise" value={noisePct} min={0} max={100} step={5} onChange={pZ.set} format={noiseTxt} />
       </>,
       deep: [
-        { say: 'A peak is a cell of the spectrogram that is at least as loud as every cell within a slices and b bins of it. It is a local summit of the landscape.', tex: T`\begin{aligned}&S(m,k)\ge S(m',k')\ \text{ whenever}\\&|m'-m|\le a,\quad |k'-k|\le b\end{aligned}`, live: T`(2\cdot${P.dm}+1)(2\cdot${P.dk}+1)=${(2 * P.dm + 1) * (2 * P.dk + 1)}\text{ cells, one peak}` },
-        { say: 'Of the summits, only the loudest are kept: a budget of r for each second of sound. Summits more than 60 dB under the loudest cell never count, so a quiet room can fall short of the budget.', tex: T`\#\text{peaks}\le r\cdot T_{\text{snippet}}`, live: T`${bind('r', P.perSec)}\times${P.snipS}\text{ s}=${budget},\quad ${sn.pk.length}\text{ kept}` },
-        { say: 'Why summits are notes: a steady note of height A puts all N of its samples into one bin, where they add in step. With the window, whose values sum to N/2, that bin reaches', tex: T`|X_{k_0}|=\frac{A}{2}\sum_n w_n\approx\frac{A\,N}{4}` },
-        { say: 'Noise of typical size σ has no pitch. It lands in every bin and adds out of step, so its squares add, not its values. A bin of noise grows only like the square root of N.', tex: T`\sqrt{E\,|X_k|^2}=\sigma\sqrt{\textstyle\sum_n w_n^2}\approx\sigma\sqrt{\tfrac{3N}{8}}` },
-        { say: 'Divide one by the other. In a bin, the note stands above the noise by a factor √(N/6) more than it does in the raw samples.', tex: T`\frac{A\,N/4}{\sigma\sqrt{3N/8}}=\frac{A}{\sigma}\sqrt{\frac{N}{6}}`, live: T`N=${bind('N', P.N)}:\ 10\log_{10}\tfrac{N}{6}=${fmt(gain, 1)}\text{ dB gained}` },
-        { say: 'So noise lifts the floor between the peaks. A peak is lost only when the noise beside it climbs higher than the note. Here the whole tune against the noise, in the samples, and what one bin adds for a note:', tex: T`\begin{aligned}&S_{\text{note}}-S_{\text{noise}}\approx\\&20\log_{10}\tfrac{A}{\sigma}+10\log_{10}\tfrac{N}{6}\end{aligned}`, live: T`\text{noise }${bind('z', noisePct)}\%:\ ${Number.isFinite(sn.snr) ? fmt(sn.snr, 1) : T`\infty`}\text{ dB},\ \text{bin }{+}${fmt(gain, 1)}\text{ dB}` },
+        { say: <>A peak is a cell of the spectrogram that is at least as loud as every cell within a slices and b bins of it, with a = {P.dm} and b = {P.dk} here. It is a local summit of the landscape.</>, tex: T`\begin{aligned}&S(m,k)\ge S(m',k')\ \text{ whenever}\\&|m'-m|\le a,\quad |k'-k|\le b\end{aligned}`, live: T`(2\cdot${P.dm}+1)(2\cdot${P.dk}+1)=${(2 * P.dm + 1) * (2 * P.dk + 1)}\text{ cells, one peak}` },
+        { say: <>Of the summits, only the loudest are kept: a budget of r for each second of sound. Summits more than {FLOOR_DB} dB under the loudest cell never count, so a quiet room can fall short of the budget.</>, tex: T`\#\text{peaks}\le r\cdot T_{\text{snippet}}`, live: T`${bind('r', P.perSec)}\times${P.snipS}\text{ s}=${budget},\quad ${sn.pk.length}\text{ kept}` },
+        { say: 'Why summits are notes: let A be the note’s amplitude. A steady note puts all N of its samples into one bin, where they add in step. With the window, whose values sum to N/2, that bin reaches', tex: T`|X_{k_0}|=\frac{A}{2}\sum_n w_n\approx\frac{A\,N}{4}` },
+        { say: 'Let σ be the noise’s RMS. Noise has no single frequency. It lands in every bin and adds out of step, so its squares add, not its values. A bin of noise grows only like the square root of N.', tex: T`\sqrt{E\,|X_k|^2}=\sigma\sqrt{\textstyle\sum_n w_n^2}\approx\sigma\sqrt{\tfrac{3N}{8}}` },
+        { say: 'Divide one by the other. In a bin, the note stands above the noise by a factor √(N/6) more than it does in the raw samples. This √(N/6) factor is the processing gain of the transform.', tex: T`\frac{A\,N/4}{\sigma\sqrt{3N/8}}=\frac{A}{\sigma}\sqrt{\frac{N}{6}}`, live: T`N=${bind('N', P.N)}:\ 10\log_{10}\tfrac{N}{6}=${fmt(gain, 1)}\text{ dB gained}` },
+        { say: 'So noise lifts the floor between the peaks. A peak is lost only when the noise beside it climbs higher than the note. Two gains stack: the note’s amplitude over the noise’s RMS in the raw samples, plus what one bin adds for a note. For a sine, the power SNR is A²/2σ², so this first term is the SNR plus 3 dB.', tex: T`\begin{aligned}&S_{\text{note}}-S_{\text{noise}}\approx\\&20\log_{10}\tfrac{A}{\sigma}+10\log_{10}\tfrac{N}{6}\end{aligned}`, live: T`\text{noise }${bind('z', noisePct)}\%:\ 20\log_{10}\tfrac{A}{\sigma}\approx\text{SNR}+3=${Number.isFinite(sn.snr) ? fmt(sn.snr + 10 * Math.log10(2), 1) : T`\infty`}\text{ dB},\ \text{bin }{+}${fmt(gain, 1)}\text{ dB}` },
         { say: 'Measured on this snippet: the share of the clean tune’s peaks found again in the noisy one, in the same slice and within one bin.', tex: T`p=\frac{\#\{\text{clean peaks found again}\}}{\#\{\text{clean peaks}\}}`, live: T`p=${surv}\%` },
+        { say: <>How likely is a noise cell to beat a note? Assume white Gaussian noise. A noise bin’s real and imaginary parts are then independent Gaussians, so its power |X<sub>k</sub>|² is exponential with mean σ̄², and its height is Rayleigh-distributed. Let ρ be the note’s power in its bin over σ̄², the per-bin SNR. One noise cell beats the note with chance e<sup>−ρ</sup>; any of the other C − 1 cells of the neighbourhood, at most C − 1 times that (a union bound, ignoring the noise inside the note’s own bin).</>, tex: T`\begin{aligned}&P\big(|X_k|^2>t\big)=e^{-t/\bar\sigma^2},\quad\rho=\frac{|X_{k_0}|^2}{\bar\sigma^2}=\frac{A^2}{\sigma^2}\cdot\frac N6\\&P(\text{note lost})\le(C-1)\,e^{-\rho},\quad C=(2a+1)(2b+1)\end{aligned}`, live: T`\begin{aligned}&C=${C}:\ \text{under }1\%\text{ lost once }\rho\ge\ln(100\cdot${C - 1}),\ \text{i.e. }${fmt(rhoDb, 1)}\text{ dB}\\&N=${bind('N', P.N)}:\ \text{that is }20\log_{10}\tfrac{A}{\sigma}\ge${fmt(rhoDb - gain, 1)}\text{ dB in the raw samples}\end{aligned}` },
+        { say: 'An edge: pure noise has summits too. If the C cells of a neighbourhood were independent and alike, each would be the loudest with the same chance, so a cell is a summit with chance 1/C. White noise comes close. In noise the budget, not the music, sets how many peaks are kept; they do no harm only because chance matches are rare later on.', tex: T`P\big((m,k)\text{ is a summit}\big)=\frac1C,\qquad E[\#\text{summits}]\approx\frac{M\,K}{C}`, live: T`\frac{${M}\cdot${K}}{${C}}\approx${Math.round((M * K) / C)}\text{ summits},\ \text{budget }${budget}` },
+        { say: <>Why peaks are robust: a change of volume by a gain g adds the same number of decibels to every cell. Which cell is loudest in its neighbourhood does not change, and the floor sits {FLOOR_DB} dB under the loudest cell, so it moves with them. The same peaks come back at any volume.</>, tex: T`S'(m,k)=S(m,k)+20\log_{10}g\ \Longrightarrow\ \text{the same peaks}` },
+        { say: 'The cost of the search. Checking every cell against its whole neighbourhood takes C comparisons each. But the loudest cell of a rectangle is the loudest of its rows’ loudest, so two passes suffice: along frequency (2b + 1 cells), then along time (2a + 1).', tex: T`M K\,C\ \longrightarrow\ M K\,\big((2b+1)+(2a+1)\big)`, live: T`${tx(M * K * C)}\ \to\ ${tx(M * K * (2 * P.dk + 2 * P.dm + 2))}\text{ comparisons}` },
       ],
     },
     {
       title: 'Pair the peaks',
-      body: <p>One peak is too common to look up. So each is paired with the next few: two pitches and the gap between them make a <b>fingerprint</b>. It does not depend on when you started listening.</p>,
+      body: <p>One peak is too common to look up. So each is paired with the next few peaks inside a fixed time-and-frequency zone: two frequencies and the gap between them make a <b>fingerprint</b>. It stores the gap, not the absolute time, so it survives starting late.</p>,
       sym: T`h=(f_1,\ f_2,\ t_2-t_1)`,
-      live: T`\begin{aligned}&${sn.pk.length}\text{ peaks},\ \le${bind('c', P.fan)}\text{ pairs each}\Rightarrow${tx(sn.hs.length)}\\&${tx(space)}\text{ possible fingerprints}\end{aligned}`,
+      live: T`\begin{aligned}&${sn.pk.length}\text{ peaks},\ \le${bind('c', P.fan)}\text{ pairs each}\Rightarrow${tx(sn.hs.length)}\\&F=${tx(space)}\text{ possible fingerprints}\end{aligned}`,
       params: { c: pC, N: pN },
       controls: <Param label="pairs per peak" value={P.fan} min={1} max={10} step={1} onChange={pC.set} />,
       deep: [
-        { say: 'One peak says only “this pitch, at some moment”. A pitch is one of K bins, so a single peak matches thousands of places in any library and decides nothing.', tex: T`\#\{\text{values of one peak}\}=K=\tfrac{N}{2}`, live: T`K=${K}` },
-        { say: 'Pair each peak, the anchor, with peaks that follow it: at most T slices later, and at most B bins away in pitch. This box is the same 1.28 s and 1 kHz at every slice length.', tex: T`\begin{aligned}&(m_1,k_1)\to(m_2,k_2):\\&1\le m_2-m_1\le T,\quad |k_2-k_1|\le B\end{aligned}`, live: T`T=${zone.dt}\text{ slices},\quad B=${zone.dk}\text{ bins}` },
+        { say: 'One peak says only “this frequency, at some moment”. A frequency is one of K bins, so a single peak matches thousands of places in any library and decides nothing.', tex: T`\#\{\text{values of one peak}\}=K=\tfrac{N}{2}`, live: T`K=${K}` },
+        { say: `Pair each peak, the anchor, with peaks that follow it: at most T slices later, and at most B bins away in frequency. This zone is the same ${fmt(zoneS, 2)} s and ±${fmt(zoneHz / 1000, 1)} kHz at every slice length.`, tex: T`\begin{aligned}&(m_1,k_1)\to(m_2,k_2):\\&1\le m_2-m_1\le T,\quad |k_2-k_1|\le B\end{aligned}`, live: T`T=${zone.dt}\text{ slices},\quad B=${zone.dk}\text{ bins}` },
         { say: 'The fingerprint is the two bins and the gap between the slices, packed into one whole number so the library can find it in a single step.', tex: T`h=k_1\cdot 2^{20}+k_2\cdot 2^{10}+(m_2-m_1)`, live: first ? T`${first.a.k}\cdot 2^{20}+${first.b.k}\cdot 2^{10}+${first.b.m - first.a.m}` : undefined },
         { say: 'Count the values it can take: K choices for the first bin, 2B + 1 for the second, T for the gap.', tex: T`F=K\,(2B+1)\,T`, live: T`${K}\cdot${2 * zone.dk + 1}\cdot${zone.dt}=${tx(space)}\approx 2^{${fmt(Math.log2(space), 1)}}` },
         { say: 'Start listening s slices later and every peak’s time drops by s. Bins and gaps do not change, so the snippet makes the very fingerprints the library stored.', tex: T`\begin{aligned}&(m_1-s,\,k_1),\ (m_2-s,\,k_2)\\&\longmapsto\ (k_1,\ k_2,\ m_2-m_1)\end{aligned}` },
-        { say: 'Each peak anchors up to c pairs. The library files every fingerprint under its value, with the song j and the time of its anchor.', tex: T`\#h\le c\cdot\#\text{peaks},\qquad h\mapsto(j,\ t_1)`, live: T`${bind('c', P.fan)}\times${sn.pk.length}=${tx(P.fan * sn.pk.length)}\ \ge\ ${tx(sn.hs.length)}` },
+        { say: 'Each peak anchors up to c pairs, c being the pairs per peak. The library files every fingerprint under its value, with the song j and the time of its anchor.', tex: T`\#h\le c\cdot\#\text{peaks},\qquad h\mapsto(j,\ t_1)`, live: T`${bind('c', P.fan)}\times${sn.pk.length}=${tx(P.fan * sn.pk.length)}\ \ge\ ${tx(sn.hs.length)}` },
         { say: 'The price: a fingerprint comes back only if both of its peaks do. If a share p of the peaks survives the noise, about p² of the fingerprints do. More pairs per peak buy more chances.', tex: T`P(h\text{ survives})\approx p^{2}`, live: T`p=${surv}\%\ \Rightarrow\ p^{2}=${Math.round(sn.survive ** 2 * 100)}\%` },
+        { say: 'Why the pair helps, in bits: a value that can be any of F equally likely ones carries log₂ F bits, its entropy; one peak carries at most log₂ K. If the library’s L fingerprints spread evenly over the F values, a lookup returns L/F unrelated places on average. Real music is not even, so these are best cases.', tex: T`\begin{aligned}&\log_2K\ \to\ \log_2F\ \text{bits}\\&E[\text{unrelated places per lookup}]=\frac{L}{F}\end{aligned}`, live: T`${fmt(Math.log2(K), 1)}\to${fmt(Math.log2(space), 1)}\text{ bits},\quad\frac{${tx(lib.size)}}{${tx(space)}}=${sci(lib.size / space)}` },
+        { say: 'More pairs per peak buy robustness. Assume each peak survives the noise independently with chance p, and an anchor has at least c partners in its zone. The anchor still matches when it survives and not all c partners are lost:', tex: T`P(\text{anchor still matches})\approx p\,\big(1-(1-p)^{c}\big)\ \xrightarrow{\ c\to\infty\ }\ p`, live: T`p=${surv}\%,\ c=${bind('c', P.fan)}:\ ${Math.round(keepPair * 100)}\%` },
+        { say: 'Storage and speed. A second of song keeps at most r peaks and each anchors at most c pairs, so J songs of T seconds store at most c·r·J·T fingerprints. A hash table finds a value in constant time on average, so looking up the snippet’s n fingerprints costs about n steps, however large the library.', tex: T`L\le c\,r\,J\,T_{\text{song}},\qquad\text{lookup cost}\approx n`, live: T`${bind('c', P.fan)}\cdot${P.perSec}\cdot${J}\cdot${TUNE_S}=${tx(libMax)}\ \ge\ L=${tx(lib.size)}` },
+        { say: 'The limit: a fingerprint survives a late start, not a change of speed. Play the song faster by a fraction ε and every frequency rises by that fraction (and every gap shrinks), so bin k moves by εk bins. Once that reaches half a bin, the value no longer matches.', tex: T`k\mapsto(1+\varepsilon)\,k,\qquad\text{a match needs }\ \varepsilon\,k<\tfrac12`, live: T`\text{loudest bin now }k=${spec.top}:\ \varepsilon<\frac{1}{2\cdot${spec.top}}=${fmt(100 / (2 * spec.top), 1)}\%` },
       ],
     },
     {
       title: 'Vote on the shift',
-      body: <p>Each fingerprint found in the library votes for a song and a <b>time shift</b>. Chance matches scatter. True ones agree on one shift, so one tower rises alone.</p>,
+      body: <p>Each fingerprint found in the library votes for a song and a <b>time shift</b>: how far into the song your snippet starts. Chance matches scatter. True ones agree on one shift, so one tower rises alone.</p>,
       sym: T`\begin{aligned}&\delta=t_{\text{song}}-t_{\text{snip}}\\&(\hat\jmath,\hat\delta)=\arg\max_{j,\delta}\#\{h\to(j,\delta)\}\end{aligned}`,
       live: V.clear
-        ? T`\begin{aligned}&\text{from }${bind('s', fmt(startS, 2))}\text{ s}:\ ${won.best}\text{ votes vs }${V.runner}\\&\Rightarrow\text{${NAMES[V.w]}},\ \hat\delta=${fmt(foundS, 2)}\text{ s}${right ? T`\ \checkmark` : T`\ (\text{wrong})`}\end{aligned}`
-        : T`\begin{aligned}&\text{from }${bind('s', fmt(startS, 2))}\text{ s}:\ ${won.best}\text{ votes vs }${V.runner}\\&\text{not clear yet}\end{aligned}`,
+        ? T`\begin{aligned}&\text{from }${bind('s', fmt(startS, 2))}\text{ s}:\ ${won.best}\text{ votes vs }${V.runner}\\&\Rightarrow\text{${NAMES[V.w]}},\ \hat\delta=${fmt(foundS, 2)}\text{ s}${right ? T`\ \checkmark` : T`\ (\text{wrong})`}\\&n=${tx(sn.hs.length)},\ L=${tx(lib.size)},\ F=${tx(space)}\\&J=${J},\ D=${tx(D)}\end{aligned}`
+        : T`\begin{aligned}&\text{from }${bind('s', fmt(startS, 2))}\text{ s}:\ ${won.best}\text{ votes vs }${V.runner}\\&\text{not clear yet}\\&n=${tx(sn.hs.length)},\ L=${tx(lib.size)},\ F=${tx(space)}\\&J=${J},\ D=${tx(D)}\end{aligned}`,
       params: { s: pS },
       controls: <Choice label="what is playing" value={tune} options={NAMES.map((t, v) => ({ v, t }))} onChange={chooseTune} />,
       deep: [
-        { say: 'Look up each fingerprint of the snippet. The library answers with every place that value was stored: a song j and a time t′ in that song.', tex: T`h\ \longmapsto\ \{(j,\ t')\}`, live: T`${tx(sn.hs.length)}\text{ asked},\ ${sn.lookups}\text{ found},\ ${hits.length}\text{ places}` },
+        { say: 'Look up each fingerprint of the snippet. The library answers with every place that value was stored: a song j (one of J) and a time t′ in that song.', tex: T`h\ \longmapsto\ \{(j,\ t')\}`, live: T`${tx(sn.hs.length)}\text{ asked},\ ${sn.lookups}\text{ found},\ ${hits.length}\text{ places}` },
         { say: 'Each place casts one vote: for its song, and for the time shift at which the snippet would have to begin in that song.', tex: T`\delta=t'-t,\qquad\text{one vote for }(j,\delta)` },
-        { say: <>If the snippet is song j from slice δ<sub>0</sub> on, the peak heard at t is the song’s peak at t + δ<sub>0</sub>. Every true match votes for that one shift, and they pile up.</>, tex: T`t'=t+\delta_0\ \Longrightarrow\ \delta=\delta_0\ \text{ every time}`, live: T`\delta_0=\frac{${bind('s', fmt(startS, 2))}\text{ s}\cdot 8000}{${P.hop}}=${st / P.hop}\text{ slices}` },
-        { say: 'A chance match is a library fingerprint of another moment with the same value. If the n snippet values and L library values fell evenly on the F possible ones, this many would coincide:', tex: T`E[\text{chance matches}]=\frac{n\,L}{F}`, live: T`\frac{${tx(sn.hs.length)}\cdot${tx(lib.size)}}{${tx(space)}}=${fmt(nL, 2)}` },
-        { say: 'Chance matches have no reason to agree. Each falls on any of J songs and about D shifts, so one bin of the board expects', tex: T`\lambda=\frac{n\,L}{F\cdot J\cdot D}`, live: T`\lambda=\frac{${fmt(nL, 2)}}{${J}\cdot${D}}=${sci(lam)}` },
-        { say: 'Rare, independent events follow the Poisson law. The chance that any wrong bin collects v votes is at most the number of bins times the chance for one.', tex: T`P(\text{some bin}\ge v)\le J\,D\,\frac{\lambda^{v}}{v!}`, live: T`v=5:\ \le ${sci((J * D * lam ** 5) / 120)}` },
-        { say: 'Real tunes repeat their phrases, so the scatter measured here is larger than an even spread, yet still far below one vote a bin. The answer is called clear at 5 votes and twice the runner-up.', tex: T`\text{clear}\iff v_1\ge 5\ \text{ and }\ v_1\ge 2\,v_2`, live: T`v_1=${won.best},\ v_2=${V.runner},\ \text{scatter }${fmt(scatter, 3)}\text{ a bin}` },
+        { say: <>If the snippet is song j from slice δ<sub>0</sub> on, the peak heard at t is the song’s peak at t + δ<sub>0</sub>. Every true match votes for that one shift, and they pile up.</>, tex: T`t'=t+\delta_0\ \Longrightarrow\ \delta=\delta_0\ \text{ every time}`, live: T`\delta_0=\frac{${bind('s', fmt(startS, 2))}\text{ s}\cdot ${tx(SR)}}{${P.hop}}=${st / P.hop}\text{ slices}` },
+        { say: 'A chance match is a library fingerprint of another moment with the same value. Let n be the snippet’s fingerprints, L the library’s, and F the possible values. If they were uniformly random over the F values, this many would coincide:', tex: T`E[\text{chance matches}]=\frac{n\,L}{F}`, live: T`\frac{${tx(sn.hs.length)}\cdot${tx(lib.size)}}{${tx(space)}}=${fmt(nL, 2)}` },
+        { say: 'Chance matches have no reason to agree. Each falls on any of J songs and about D possible shifts, so one bin of the board expects', tex: T`\lambda=\frac{n\,L}{F\cdot J\cdot D}`, live: T`\lambda=\frac{${fmt(nL, 2)}}{${J}\cdot${D}}=${sci(lam)}` },
+        { say: 'Rare, independent events follow the Poisson law. The chance that any wrong bin collects v votes is at most the number of bins times the chance for one.', tex: T`P(\text{some bin}\ge v)\le J\,D\,\frac{\lambda^{v}}{v!}`, live: T`v=${MIN_VOTES}:\ \le ${sci((J * D * lam ** MIN_VOTES) / fact(MIN_VOTES))}` },
+        { say: `Real music is not uniform: tunes repeat their phrases, so the scatter measured here is larger than a uniform spread, yet still far below one vote a bin. The answer is called clear at ${MIN_VOTES} votes and ${LEAD === 2 ? 'twice' : `${LEAD} times`} the runner-up.`, tex: T`\text{clear}\iff v_1\ge ${MIN_VOTES}\ \text{ and }\ v_1\ge ${LEAD}\,v_2`, live: T`v_1=${won.best},\ v_2=${V.runner},\ \text{scatter }${fmt(scatter, 3)}\text{ a bin}` },
+        { say: <>Why each extra vote counts so much. The series of e<sup>v</sup> contains the term v<sup>v</sup>/v!, so v! ≥ (v/e)<sup>v</sup> and the tail is at most (eλ/v)<sup>v</sup>: once v passes eλ it falls faster than exponentially. Vote by vote, one more multiplies it by λ/(v + 1).</>, tex: T`\frac{\lambda^{v}}{v!}\le\Big(\frac{e\,\lambda}{v}\Big)^{v},\qquad\frac{\lambda^{v+1}/(v+1)!}{\lambda^{v}/v!}=\frac{\lambda}{v+1}`, live: T`v=${MIN_VOTES}\to${MIN_VOTES + 1}:\ \times${sci(lam / (MIN_VOTES + 1))}` },
+        { say: 'What it means for your snippet: under the same uniform model, the chance that luck alone built a tower as tall as the winner’s, in any bin of the board, is at most', tex: T`P(\text{some bin}\ge v_1)\le J\,D\,\frac{\lambda^{v_1}}{v_1!}`, live: T`v_1=${won.best}:\ ${pTxt}` },
+        { say: 'The cost. Sliding the snippet along every song and comparing at every shift would take J·D·n comparisons. The library jumps straight to the matches: n lookups, then one vote per place found.', tex: T`J\,D\,n\ \longrightarrow\ n+\#\text{places}`, live: T`${tx(J * D * sn.hs.length)}\ \to\ ${tx(sn.hs.length + hits.length)}` },
+        { say: 'Why vote on the shift, not just count matches per song? Without the shift each song collects all its chance matches, about nL/(FJ). Spread over D shifts, each bin gets a D-th of that, while the true matches stay together in one bin.', tex: T`\frac{n\,L}{F\,J}\ \longrightarrow\ \lambda=\frac{n\,L}{F\,J\,D}`, live: T`${fmt(nL / J, 2)}\ \to\ ${sci(lam)}\text{ chance votes}` },
       ],
     },
   ];
@@ -412,21 +451,21 @@ export default function Song() {
 
   // the close: what this snippet, with this noise and these settings, came to
   const bests = sn.res.map((q) => q.best), wAll = bests.indexOf(Math.max(...bests));
-  const runAll = Math.max(0, ...bests.filter((_, i) => i !== wAll)), clearAll = bests[wAll] >= 5 && bests[wAll] >= 2 * runAll;
+  const runAll = Math.max(0, ...bests.filter((_, i) => i !== wAll)), clearAll = bests[wAll] >= MIN_VOTES && bests[wAll] >= LEAD * runAll;
   const named = clearAll && wAll === tune;
   const outcome: Outcome = {
     tone: named ? 'good' : 'bad',
     head: named ? `The phone named your song: ${NAMES[tune]}.` : clearAll ? `The phone got it wrong: it heard ${NAMES[wAll]}.` : 'The phone could not name the song.',
     chose: [
       { k: 'song playing', v: NAMES[tune], opts: NAMES.map((t, v) => ({ t, on: v === tune, pick: () => chooseTune(v) })) },
-      { k: 'bar noise', v: `${noisePct}%`, param: pZ },
-      { k: 'peaks kept', v: `${P.perSec} a second`, param: pR },
-      { k: 'pairs per moment', v: `${P.fan}`, param: pC },
+      { k: 'bar noise', v: noiseTxt(noisePct), param: pZ },
+      { k: 'peaks per second', v: `${P.perSec}`, param: pR },
+      { k: 'pairs per peak', v: `${P.fan}`, param: pC },
     ],
     trail: [
       { fig: sn.pk.length, unit: 'peaks kept', say: <>The phone keeps only the loudest points in {P.snipS} seconds of sound.</> },
       { fig: surv, suffix: '%', unit: 'survive the noise', share: surv / 100, say: <>At <b>{noisePct}%</b> noise, this many of them are really the song. The rest are the bar.</> },
-      { fig: sn.hs.length, unit: 'fingerprints', say: <>Each peak is paired with the <b>{P.fan}</b> after it. Each pair is one fingerprint.</> },
+      { fig: sn.hs.length, unit: 'fingerprints', say: <>Each peak is paired with up to <b>{P.fan}</b> peaks after it. Each pair is one fingerprint.</> },
       { fig: bests[wAll], unit: `votes for ${NAMES[wAll]}`, share: bests[wAll] / Math.max(1, bests[wAll] + runAll), answer: named,
         say: named ? <>They all agree on where in the song you are. The runner-up got <b>{runAll}</b>.</>
           : clearAll ? <>The runner-up got <b>{runAll}</b>. A clear win, for the wrong song.</>
@@ -440,7 +479,8 @@ export default function Song() {
 
   return (
     <Act id="song" n={1} title={`Name a song from ${P.snipS} seconds of noise`}
-      lede={`A phone hears a noisy bar for a few seconds and names the song. Scrub through the sound: it becomes pitches, then peaks, then fingerprints, then votes.`}
+      lede="A phone hears a few seconds of a song in a noisy room and names it almost instantly."
+      flow="It turns the sound into a spectrogram, keeps only the loudest time-frequency peaks, and hashes pairs of peaks into fingerprints. Then it looks them up in a database of known songs. Noise makes a few random matches, but only the right song's fingerprints keep lining up at the same moment, so it wins the vote."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free
       hint={narrow ? 'drag to scrub' : 'drag across the sound to scrub it'} readouts={readouts} outcome={outcome}
       where="The same fingerprints check that an advert really aired, find duplicate uploads among billions of videos and spot songs inside soundtracks; the same spectrogram starts the pipelines that name birds from their song." />

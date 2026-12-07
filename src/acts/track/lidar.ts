@@ -15,7 +15,11 @@ export const AZC = 45 * DEG;                // where the sensor looks: down the 
 export const EL_TOP = 2 * DEG, EL_BOT = 32 * DEG; // rows from 2° to 32° below the horizon
 export const BUDGET = 600_000;              // points a second the sensor can fire
 export const MIN_ROWS = 3;                  // rows on a person needed for a detection
-export const K95 = Math.sqrt(5.991);
+export const RR = 0.1 * DEG;                // row spacing inside the aimed window
+export const CONF = 0.95;                   // the ring holds the walker with this probability
+export const K95 = Math.sqrt(-2 * Math.log(1 - CONF)); // its radius in standard deviations (2 degrees of freedom)
+export const DROP = 400;                    // m²: a track whose position variance (trace) outgrows this is dropped
+export const REACQ = 0.2;                   // seconds unseen after which a detection is a return, to be matched to the ID
 
 export type M = number[][];
 type V2 = [number, number];
@@ -111,10 +115,12 @@ export class LidarTrack {
   target: V2 | null = null; t = 0; truth: V2 = [22, 40.5]; seen = 0;
   est: number[] | null = null; P: M | null = null; K = 0; last: ReturnType<typeof rowsOn> = [];
   meas: { p: V2; t: number }[] = []; trail: V2[] = []; estTrail: V2[] = []; lostFor = 0; err: number[] = [];
+  /** the ID on the track, the next one to give, and the last return: how long unseen, how many standard deviations out, kept or not */
+  id = 0; nextId = 1; back: { gap: number; m: number; kept: boolean } | null = null; lastZ = -Infinity;
   rnd = rng(7);
   get dt() { return 1 / this.f; }
   /** Base resolution: what the budget leaves for the rest of the field once the window takes its share. */
-  baseRes(roi: Roi | null, rr = 0.1 * DEG) {
+  baseRes(roi: Roi | null, rr = RR) {
     if (!roi) return uniformRes(this.f);
     const whole = 2 * AZ * (EL_BOT - EL_TOP), w = (roi.az1 - roi.az0) * (roi.el1 - roi.el0);
     const left = BUDGET / this.f - w / (rr * rr);
@@ -122,11 +128,19 @@ export class LidarTrack {
   }
   roi() { return this.steer && this.est && this.P ? roiOf(this.est, this.P, this.h) : null; }
   resAt(roi: Roi | null) {
-    const rb = Math.max(this.baseRes(roi), uniformRes(this.f)), rr = 0.1 * DEG;
+    const rb = Math.max(this.baseRes(roi), uniformRes(this.f)), rr = RR;
     return (az: number, el: number) => (roi && az >= roi.az0 && az <= roi.az1 && el >= roi.el0 && el <= roi.el1 ? rr : rb);
   }
   path(t: number): V2 { return [50 + 32 * Math.sin(0.07 * t - 0.9), 40.6 + 0.6 * Math.sin(0.31 * t)]; }
-  reset() { this.est = null; this.P = null; this.estTrail = []; this.err = []; this.lostFor = 0; }
+  /** drop the track: the next detection starts a new one, with a new ID */
+  drop() { this.est = null; this.P = null; this.estTrail = []; this.lostFor = 0; }
+  reset() { this.drop(); this.err = []; this.id = 0; this.nextId = 1; this.back = null; }
+  /** count IDs afresh from the track there is now */
+  renumber() { this.nextId = this.est ? 2 : 1; this.id = this.est ? 1 : 0; this.back = null; }
+  private start(z: V2) {
+    this.est = [z[0], z[1], 0, 0]; this.P = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 4, 0], [0, 0, 0, 4]];
+    this.id = this.nextId++; this.lostFor = 0; this.estTrail = [];
+  }
   step() {
     const dt = this.dt; this.t += dt;
     const goal = this.dragging ? this.target : this.path(this.t);
@@ -145,23 +159,31 @@ export class LidarTrack {
       this.meas.push({ p: z, t: this.t });
     }
     this.meas = this.meas.filter((m) => this.t - m.t < 2.5);
+    const gap = this.t - this.lastZ;
+    if (z) this.lastZ = this.t;
     if (!this.est || !this.P) {
-      if (z) { this.est = [z[0], z[1], 0, 0]; this.P = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 4, 0], [0, 0, 0, 4]]; }
+      if (z) { if (this.id) this.back = { gap, m: Infinity, kept: false }; this.start(z); }
     } else {
       const F = Fm(dt);
       this.est = mv(F, this.est); this.P = add(mul(mul(F, this.P), tr(F)), Qm(this.q, dt));
       if (z) {
         const s = this.sz / Math.sqrt(this.seen / MIN_ROWS), R = s * s, P = this.P;
         const a = P[0][0] + R, b = P[0][1], c = P[1][1] + R, det = a * c - b * b, Si = [[c / det, -b / det], [-b / det, a / det]];
-        const K = mul(P.map((r) => [r[0], r[1]]), Si), y = [z[0] - this.est[0], z[1] - this.est[1]];
-        this.est = this.est.map((v, i) => v + K[i][0] * y[0] + K[i][1] * y[1]);
-        const KHP = mul(K, [P[0], P[1]]);
-        const P2 = P.map((r, i) => r.map((v, j) => v - KHP[i][j]));
-        this.P = P2.map((r, i) => r.map((v, j) => (v + P2[j][i]) / 2));
-        this.K = (K[0][0] + K[1][1]) / 2; this.lostFor = 0;
+        const y = [z[0] - this.est[0], z[1] - this.est[1]];
+        // a return after being unseen is the same person only if it lands inside the ring: a Mahalanobis gate
+        const back = gap > REACQ, m = back ? Math.sqrt(y[0] * (Si[0][0] * y[0] + Si[0][1] * y[1]) + y[1] * (Si[1][0] * y[0] + Si[1][1] * y[1])) : 0;
+        if (back) this.back = { gap, m, kept: m <= K95 };
+        if (back && m > K95) { this.start(z); this.K = 0; } else {
+          const K = mul(P.map((r) => [r[0], r[1]]), Si);
+          this.est = this.est.map((v, i) => v + K[i][0] * y[0] + K[i][1] * y[1]);
+          const KHP = mul(K, [P[0], P[1]]);
+          const P2 = P.map((r, i) => r.map((v, j) => v - KHP[i][j]));
+          this.P = P2.map((r, i) => r.map((v, j) => (v + P2[j][i]) / 2));
+          this.K = (K[0][0] + K[1][1]) / 2; this.lostFor = 0;
+        }
       } else { this.K = 0; this.lostFor += dt; }
       // a track whose doubt outgrows the street is dropped and found again from scratch
-      if (this.P[0][0] + this.P[1][1] > 400) this.reset();
+      if (this.P && this.P[0][0] + this.P[1][1] > DROP) this.drop();
     }
     if (this.est) { this.err.push(Math.hypot(this.est[0] - this.truth[0], this.est[1] - this.truth[1])); if (this.err.length > 100) this.err.shift(); }
     this.trail.push([...this.truth]); if (this.trail.length > 50) this.trail.shift();

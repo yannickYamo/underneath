@@ -3,10 +3,42 @@ import katex from 'katex';
 import NumberFlow from '@number-flow/react';
 import DecryptedText from '../vendor/reactbits/DecryptedText';
 
-/** TeX rendered by KaTeX (display by default). */
-export function Tex({ children, inline = false }: { children: string; inline?: boolean }) {
-  const html = useMemo(() => katex.renderToString(children.replace(/−/g, '-').replace(/(\d),(\d{3})/g, '$1{,}$2'), { displayMode: !inline, throwOnError: false, output: 'html' }), [children, inline]);
-  return inline ? <span dangerouslySetInnerHTML={{ __html: html }} /> : <div className="eq" dangerouslySetInnerHTML={{ __html: html }} />;
+/** An equation wider than its column first shrinks a little (to 78%), then scrolls. */
+function useFit(ref: React.RefObject<HTMLElement | null>, key: unknown) {
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    let w = -1;
+    const fit = () => {
+      if (el.clientWidth === w) return; w = el.clientWidth;
+      el.style.fontSize = '';
+      const over = el.scrollWidth / Math.max(1, w);
+      if (over > 1.01) el.style.fontSize = `${Math.max(0.78, 1 / over).toFixed(3)}em`;
+    };
+    fit();
+    document.fonts?.ready.then(() => { w = -1; fit(); }, () => {}); // the maths faces widen the line once they arrive
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [ref, key]);
+}
+/** A derivation line set so it can wrap: in text style at display size, and a multi-line `aligned`
+    block (with no block nested inside) split into its lines, each free to break after a relation. */
+const wrapTex = (src: string, opts: katex.KatexOptions) => {
+  const m = /^\s*\\begin\{aligned\}([\s\S]*)\\end\{aligned\}\s*$/.exec(src);
+  const lines = m && !/\\begin\{/.test(m[1]) ? m[1].split(/\\\\(?:\[[^\]]*\])?/) : [src];
+  return lines.map((l) => katex.renderToString(`\\displaystyle ${l.replace(/&/g, '')}`, { ...opts, displayMode: false })).join('<br>');
+};
+/** TeX rendered by KaTeX (display by default). `wrap` sets it in text style at display size, so a long
+    line can break after a relation or an operator, as a derivation line should. */
+export function Tex({ children, inline = false, wrap = false }: { children: string; inline?: boolean; wrap?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const html = useMemo(() => {
+    const src = children.replace(/−/g, '-').replace(/(\d),(\d{3})/g, '$1{,}$2');
+    const o = { displayMode: !inline, throwOnError: false, output: 'html' as const };
+    return wrap ? wrapTex(src, o) : katex.renderToString(src, o);
+  }, [children, inline, wrap]);
+  useFit(ref, html);
+  return inline ? <span dangerouslySetInnerHTML={{ __html: html }} /> : <div ref={ref} className={wrap ? 'eq eq-wrap' : 'eq'} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 const NUM = /(?<![_^\\a-zA-Z\d.]|[_^]\{)\d+(?:\{,\}\d{3})*(?:\.\d+)?/g;
@@ -40,8 +72,10 @@ export function Live({ children, params, bare }: { children: string; params?: Re
       out += wrapNums(src.slice(last, m.index)) + `\\htmlClass{v s}{\\htmlData{p=${m[1]}}{${m[2]}}}`;
       last = m.index + m[0].length;
     }
-    return katex.renderToString(out + wrapNums(src.slice(last)), KOPT);
-  }, [children]);
+    const tex = out + wrapNums(src.slice(last));
+    return bare ? wrapTex(tex, KOPT) : katex.renderToString(tex, KOPT);
+  }, [children, bare]);
+  useFit(ref, html);
   useLayoutEffect(() => {
     const host = ref.current; if (!host) return;
     const els = host.querySelectorAll<HTMLElement>('.v');
@@ -67,7 +101,7 @@ export function Live({ children, params, bare }: { children: string; params?: Re
   return (
     <div className={bare ? 'live bare' : 'live'}>
       {!bare && <div className="live-rule"><span>yours</span>{has && <em>drag a number</em>}</div>}
-      <div ref={ref} className="eq" dangerouslySetInnerHTML={{ __html: html }}
+      <div ref={ref} className={bare ? 'eq eq-wrap' : 'eq'} dangerouslySetInnerHTML={{ __html: html }}
         onPointerDown={(e) => { const k = keyOf(e.target), d = k ? params?.[k] : undefined; if (!k || !d) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = { key: k, x: e.clientX, v0: d.values ? Math.max(0, d.values.indexOf(d.value)) : d.value }; focus.current = k; }}
         onPointerMove={(e) => {
           const g = drag.current, d = g ? params?.[g.key] : undefined; if (!g || !d) return;
@@ -174,10 +208,10 @@ function ReadoutView({ r }: { r: Readout }) {
   );
 }
 
-/** One machine: a few steps beside a live scene. Moving through the steps, or a parameter inside one,
+/** One experiment: a few steps beside a live scene. Moving through the steps, or a parameter inside one,
     changes the scene and the maths together. */
 export function Act(p: {
-  id: string; n: number; title: string; lede: string;
+  id: string; n: number; title: string; lede: string; flow: string;
   steps: Step[]; step: number; setStep: (i: number) => void;
   scene: ReactNode; hint?: string; sceneRef?: React.Ref<HTMLDivElement>; free?: boolean;
   readouts?: Readout[]; outcome?: Outcome; where: ReactNode;
@@ -190,7 +224,11 @@ export function Act(p: {
         <header className="act-head">
           <div className="kick">{String(p.n).padStart(2, '0')} / 05</div>
           <h2 id={`${p.id}-t`}><Title text={p.title} /></h2>
-          <p>{p.lede}</p>
+          <div className="act-intro">
+            <p className="act-lede">{p.lede}</p>
+            <p>{p.flow}</p>
+            <p className="act-go">Your turn to explore how it works.</p>
+          </div>
         </header>
         <div className="flow">
           <div className="flow-steps">
@@ -204,22 +242,22 @@ export function Act(p: {
                     </button>
                     {(on || all) && (
                       <div className="step-in">
-                        {on && <div className="step-body">{s.body}</div>}
+                        {(on || all) && <div className="step-body">{s.body}</div>}
                         {s.sym && <Tex>{s.sym}</Tex>}
                         {s.live && <Live params={s.params}>{s.live}</Live>}
                         {on && s.figure && <div className="step-figure">{s.figure}</div>}
                         {on && s.controls && <div className="step-controls">{s.controls}</div>}
-                        {on && s.deep && (
+                        {(on || all) && s.deep && (
                           <div className="deep">
-                            <button type="button" className="deep-t" aria-expanded={deep === i} onClick={() => setDeep(deep === i ? null : i)}>
+                            {!all && <button type="button" className="deep-t" aria-expanded={deep === i} onClick={() => setDeep(deep === i ? null : i)}>
                               <span aria-hidden="true">{deep === i ? '−' : '+'}</span>{deep === i ? 'Close the derivation' : 'Go deeper'}
-                            </button>
-                            {deep === i && (
+                            </button>}
+                            {(all || deep === i) && (
                               <ol>
                                 {s.deep.map((d, k) => (
                                   <li key={k} style={{ animationDelay: `${Math.min(k, 8) * 45}ms` }}>
                                     <p>{d.say}</p>
-                                    {d.tex && <Tex>{d.tex}</Tex>}
+                                    {d.tex && <Tex wrap>{d.tex}</Tex>}
                                     {d.live && <Live bare params={s.params}>{d.live}</Live>}
                                   </li>
                                 ))}
@@ -234,7 +272,7 @@ export function Act(p: {
               })}
             </ol>
             <button type="button" className="link" aria-pressed={all} onClick={() => setAll(!all)}>
-              {all ? 'One step at a time' : 'Show the whole derivation'}
+              {all ? 'One step at a time' : 'In-depth exploration'}
             </button>
           </div>
           <div className="flow-stage">

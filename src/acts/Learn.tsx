@@ -20,6 +20,8 @@ const L2 = 0.001, L2MAX = 0.05;                // weight decay to start with, an
 const ETA0 = -2, ETA1 = 1.5;                   // the step-size slider, in log10
 const POWER = 30;                              // rounds of power iteration for the largest curvature
 const RANGE = 0.3;                             // the slice spans ±RANGE along each direction: the valley round the ball
+const UNITS = [0, 4, 16];                      // the hidden-unit counts the reader can choose
+const SHOWN = 4;                               // rows of the weight matrix drawn when there are more units
 const toLocal = (x: number, y: number): [number, number] => [(x + 1) * (SIZE / 2), (1 - y) * (SIZE / 2)];
 type Preset = 'blobs' | 'ring' | 'spiral';
 type Land = { z: Float64Array; base: Float64Array; d1: Float64Array; d2: Float64Array; gram: [number, number, number] };
@@ -309,14 +311,14 @@ export default function Learn() {
           {lossTag && <text x={lossTag.x} y={lossTag.y} textAnchor="middle" dominantBaseline="middle" style={{ font: `${fs}px var(--font-mono)`, fill: 'var(--accent-text)', paintOrder: 'stroke', stroke: 'var(--scene-bg)', strokeWidth: px(3), strokeLinejoin: 'round' }}>{lossTag.text}</text>}
         </>}
 
-        <Label at={[sx, sy, SZ]} size={fs} dy={-px(14)} align="middle">{bendOn ? `hidden units ${ab[0] + 1} and ${ab[1] + 1}` : 'the answer'}</Label>
-        {!narrow && <Label at={[tx + TS, ty + TS, -0.25]} size={fs} dy={px(14)} align="middle">the loss, on a slice</Label>}
+        <Label at={[sx, sy, SZ]} size={fs} dy={-px(14)} align="middle">{bendOn ? `hidden units ${ab[0] + 1} and ${ab[1] + 1}` : 'the network’s answer'}</Label>
+        {!narrow && <Label at={[tx + TS, ty + TS, -0.25]} size={fs} dy={px(14)} align="middle">loss L, on a slice through the weights</Label>}
       </svg>
       {S.diverged && <span className="learn-flag mono">diverged: every step overshot</span>}
     </>
   );
 
-  const etaParam = <Param label="step size η" value={etaLog} min={ETA0} max={ETA1} step={0.01} onChange={setEta} format={(v) => fmt(10 ** v, 2)} />;
+  const etaParam = <Param label="step size η" value={etaLog} min={ETA0} max={ETA1} step={0.01} onChange={setEta} format={(v) => Number.isFinite(bound) ? `${fmt(10 ** v, 2)} · ${Math.round((100 * 10 ** v) / bound)}% of safe step` : fmt(10 ** v, 2)} />;
   const markPct = Number.isFinite(bound) ? (Math.log10(bound) - ETA0) / (ETA1 - ETA0) : NaN;
   const etaPct = (etaLog - ETA0) / (ETA1 - ETA0);
   const boundStrip = Number.isFinite(markPct) && (
@@ -326,7 +328,7 @@ export default function Learn() {
         {markPct <= 1 && <i className="lb-mark" style={{ left: `${Math.max(0, markPct * 100)}%` }} />}
         <i className="lb-eta" style={{ left: `${etaPct * 100}%` }} />
       </div>
-      <div className="lb-legend"><span>settles</span><span>{markPct > 1 ? `bound ${fmt(bound, 1)}, off the scale` : 'overshoots'}</span></div>
+      <div className="lb-legend"><span>settles</span><span>{markPct > 1 ? `largest safe step ${fmt(bound, 1)}, off the scale` : 'overshoots'}</span></div>
     </div>
   );
 
@@ -344,68 +346,86 @@ export default function Learn() {
   const beat = S.frame % 96;
   const phase = step === 1 && S.training && !reduce ? (beat < 36 ? beat / 36 : beat < 44 ? 0.999 : beat < 80 ? 1 + (beat - 44) / 36 : null) : null;
 
-  const pl: ParamDef = { label: 'weight decay, lambda', value: l2, min: 0, max: L2MAX, step: 0.001, set: setL2 };
-  const pe: ParamDef = { label: 'step size eta, on a log scale', value: etaLog, min: ETA0, max: ETA1, step: 0.01, set: setEta };
-  const pb: ParamDef = { label: 'momentum, beta', value: beta, min: 0, max: 0.95, step: 0.05, set: setBetaV };
-  const ph: ParamDef = { label: 'hidden units', value: H, values: [0, 4, 16], set: setH };
+  // the further derivations: hidden-unit symmetries, the prior weight decay stands for, the score's steepness bound, regions, speed
+  let symN = 2 ** H; for (let k = 2; k <= H; k++) symN *= k;
+  const symE = Math.floor(Math.log10(symN)), symT = symN < 1e6 ? symN.toLocaleString('en') : `${f(symN / 10 ** symE, 2)}\\cdot10^{${symE}}`;
+  const lipX = H ? Array.from({ length: H }, (_, k) => Math.abs(S.net.p[3 * H + k]) * Math.hypot(S.net.p[2 * k], S.net.p[2 * k + 1])).reduce((s, x) => s + x, 0) : Math.hypot(S.net.p[0], S.net.p[1]);
+  const regions = 1 + H + (H * (H - 1)) / 2;
+  const perDigit = Number.isFinite(rate) && rate > 0 && rate < 1 ? Math.log(10) / -Math.log(rate) : NaN;
+
+  const pl: ParamDef ={ label: 'weight decay, α', value: l2, min: 0, max: L2MAX, step: 0.001, set: setL2 };
+  const pe: ParamDef = { label: 'step size η', value: etaLog, min: ETA0, max: ETA1, step: 0.01, set: setEta };
+  const pb: ParamDef = { label: 'momentum β', value: beta, min: 0, max: 0.95, step: 0.05, set: setBetaV };
+  const ph: ParamDef = { label: 'hidden units', value: H, values: UNITS, set: setH };
   const Pl = P('l2', f(l2)), Pe = P('eta', f(eta, 2)), Pb = P('beta', f(beta, 2)), Ph = P('H', H);
 
   // the weights as a matrix: one row per hidden unit (the four the output weighs most, when there are sixteen)
-  const shown = H ? [...Array(H).keys()].sort((a, b) => Math.abs(S.net.p[3 * H + b]) - Math.abs(S.net.p[3 * H + a])).slice(0, 4).sort((a, b) => a - b) : [];
+  const shown = H ? [...Array(H).keys()].sort((a, b) => Math.abs(S.net.p[3 * H + b]) - Math.abs(S.net.p[3 * H + a])).slice(0, SHOWN).sort((a, b) => a - b) : [];
   const bent = S.bendTo > 0.5 && H > 0;
   const weights = H
     ? <Matrix rows={shown.map((k) => [S.net.p[2 * k], S.net.p[2 * k + 1], S.net.p[2 * H + k], S.net.p[3 * H + k]])} cols={['x₁', 'x₂', 'b₁', 'w₂']} heads={shown.map((k) => `h${String(k + 1).replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[+d])}`)}
         hot={bent ? (i) => shown[i] === ab[0] || shown[i] === ab[1] : undefined}
-        caption={H > 4 ? `the 4 units the output weighs most, of ${H}` : 'one row per unit: its fold line, and its weight in the output'} />
+        caption={H > SHOWN ? `the ${SHOWN} units the output weighs most, of ${H}` : 'one row per unit: its fold line, and its weight in the output'} />
     : <Matrix rows={[[S.net.p[0], S.net.p[1], S.net.p[2]]]} cols={['x₁', 'x₂', 'b']} heads={['f']} caption="the whole network: one straight line, w·x + b = 0" />;
 
   const steps: Step[] = [
     { title: 'Plant the examples',
-      body: <p>Each pin is one example: solid for one kind, a ring for the other. The dots show the network’s answer, and the cobalt seam is where it cannot decide. The <b>loss</b> scores how wrong it is.</p>,
-      sym: T`\begin{aligned}&L=-\tfrac1N{\textstyle\sum_i}\log p_\theta(y_i\,|\,x_i)\\&\quad\ +\tfrac{\lambda}{2}\|W\|^2\end{aligned}`,
-      live: T`N=${N0},\ \ \lambda=${Pl},\ \ L=${Number.isFinite(Lnow) ? f(Lnow) : '-'}`,
+      body: <><p>Each pin is an example of one of two kinds, solid or ring. The cobalt seam, the <b>decision boundary</b>, is where the network cannot decide. The <b>loss</b> L scores how wrong it is.</p><p className="step-where">Here x<sub>i</sub> is an example, y<sub>i</sub> its kind, p<sub>θ</sub> the probability the weights θ give the true kind, N the number of examples, W the weights and α the weight decay.</p></>,
+      sym: T`\begin{aligned}&L=-\tfrac1N{\textstyle\sum_i}\log p_\theta(y_i\,|\,x_i)\\&\quad\ +\tfrac{\alpha}{2}\|W\|^2\end{aligned}`,
+      live: T`N=${N0},\ \ \alpha=${Pl},\ \ L=${Number.isFinite(Lnow) ? f(Lnow) : '-'}`,
       params: { l2: pl },
       controls: <>
         <Choice label="pattern" value={pre} onChange={setPreset} options={[{ v: 'blobs', t: 'Two piles' }, { v: 'ring', t: 'A ring' }, { v: 'spiral', t: 'Two spirals' }]} />
         <Choice label="plant" value={kind} onChange={(v) => setKind(v)} options={[{ v: 0, t: 'Solid' }, { v: 1, t: 'Ring' }]} />
       </>,
       deep: [
-        { say: 'A pin is a point x on the sheet with a label y: 1 for a ring, 0 for a solid head. The network, with all its weights θ, turns the point into one number f, its score: hidden units each bend the point through tanh, and the score is a weighted sum of them. Positive leans ring, negative leans solid.',
+        { say: 'A pin is a point x on the sheet with a label y: 1 for a ring, 0 for a solid. The network, with all its weights θ, turns the point into one number f, its score. Each hidden unit takes tanh of its own weighted sum of x (a row of W₁ plus an offset in b₁), and the score is their sum weighted by w₂, plus b₂. Positive leans ring, negative leans solid.',
           tex: T`\begin{aligned}&x=(x_1,x_2),\quad y\in\{0,1\}\\&f_\theta(x)=w_2\cdot\tanh(W_1x+b_1)+b_2\end{aligned}`,
           live: q ? T`x=(${f(ex.x, 2)},\,${f(ex.y, 2)}),\ \ y=${ex.c},\ \ f=${f(q.f, 2)}` : undefined },
-        { say: 'The sigmoid σ squashes any score into a number between 0 and 1, read as the chance that the pin is a ring. A score of 0 gives one half: that is the seam.',
+        { say: 'The sigmoid σ squashes any score into a number p between 0 and 1, read as the probability that the pin is a ring. A score of 0 gives one half: that is the seam.',
           tex: T`p=\sigma(f)=\frac{1}{1+e^{-f}}`,
           live: q ? T`p=\sigma(${f(q.f, 2)})=${f(q.p)}` : undefined },
-        { say: 'The chance the network gives to the label that was really planted is p for a ring and 1 − p for a solid head. One formula covers both, because one of the two powers is always zero.',
+        { say: 'The probability the network gives to the label that was really planted is p for a ring and 1 − p for a solid. One formula covers both, because one of the two powers is always zero.',
           tex: T`p_\theta(y\,|\,x)=p^{\,y}\,(1-p)^{1-y}`,
           live: q ? (ex.c ? T`p_\theta(y{=}1\,|\,x)=${f(q.p)}` : T`p_\theta(y{=}0\,|\,x)=1-${f(q.p)}=${f(1 - q.p)}`) : undefined },
-        { say: 'The pins are independent, so the chance of getting every label right is the product over all N. This is the likelihood, and a good network makes it large.',
+        { say: 'If the examples are independent, the probability of getting every label right is the product over all N. This is the likelihood, and a good network makes it large.',
           tex: T`\prod_{i=1}^{N}p_\theta(y_i\,|\,x_i)\ \ \text{as large as possible}` },
         { say: 'A product of many small numbers is awkward. Its logarithm is a sum with the same best weights. A minus sign turns “make large” into “make small”, and dividing by N makes it a mean. That is the cross-entropy.',
           tex: T`\begin{aligned}&-\tfrac1N{\textstyle\sum_i}\big[\,y_i\log p_i\\&\qquad+(1-y_i)\log(1-p_i)\big]\end{aligned}`,
           live: q ? T`-\log ${f(ex.c ? q.p : 1 - q.p)}=${f(-Math.log(Math.max(1e-12, ex.c ? q.p : 1 - q.p)))},\ \ \text{mean }${f(e.loss)}` : undefined },
-        { say: 'Last, a small charge for large weights W (the offsets b go free), called weight decay. Once the kinds are split, the first term alone would push the weights up for ever; the charge gives the loss a true lowest point.',
-          tex: T`L=\text{cross-entropy}+\tfrac{\lambda}{2}\,\|W\|^2`,
+        { say: 'Last, a small charge α for large weights W (the offsets b go free), called weight decay. Once the kinds are split, the first term alone would push the weights up for ever; the charge gives the loss a true lowest point.',
+          tex: T`L=\text{cross-entropy}+\tfrac{\alpha}{2}\,\|W\|^2`,
           live: T`${f(e.loss)}+${Pl}\cdot${f(wn, 2)}/2=${Number.isFinite(Lnow) ? f(Lnow) : '-'}` },
+        { say: 'Weight decay has a reading of its own. Add up the N examples’ losses instead of averaging: the charge becomes (Nα/2)‖W‖², the minus log of a Gaussian prior on each weight with standard deviation 1/√(Nα). Minimising L is then maximum a posteriori (MAP) estimation: the likeliest weights, given the examples and a belief that weights are small.',
+          tex: T`N\!L=-{\textstyle\sum_i}\log p_\theta(y_i\,|\,x_i)+\tfrac{N\alpha}{2}\|W\|^2,\qquad W_j\sim\mathcal N\!\big(0,\tfrac{1}{N\alpha}\big)`,
+          live: l2 > 0 && N0 ? T`\tfrac{1}{\sqrt{N\alpha}}=\tfrac{1}{\sqrt{${N0}\cdot${Pl}}}=${f(1 / Math.sqrt(N0 * l2), 2)}` : T`\alpha=${Pl}:\ \text{no prior, every weight size allowed}` },
+        { say: 'Why score with this loss and not by counting mistakes? It is an upper bound on the share of mistakes. A pin on the wrong side has p for its true kind at most one half, so it adds at least log 2; dividing by log 2 bounds the error rate. Unlike the count, the bound is smooth, so it has a gradient to follow.',
+          tex: T`\frac{\#\{\text{wrong}\}}{N}\ \le\ \frac{\text{cross-entropy}}{\log 2}`,
+          live: N0 ? T`${f(1 - e.acc, 3)}\ \le\ ${f(e.loss)}/${f(Math.LN2)}=${f(e.loss / Math.LN2)}` : undefined },
+        { say: 'With no hidden units this is logistic regression, and the loss is convex in w and b: its Hessian is a sum of p(1 − p) x̃x̃ᵀ, positive semi-definite, where x̃ = (x₁, x₂, 1). Any local lowest point is the global one, and with α > 0 and both kinds planted the loss is strictly convex and grows without bound far out, so there is exactly one.',
+          tex: T`H=0:\quad\nabla^2L=\tfrac1N{\textstyle\sum_i}p_i(1-p_i)\,\tilde x_i\tilde x_i^{\top}+\alpha\,\mathrm{diag}(1,1,0)\ \succeq 0` },
+        { say: 'With hidden units it is not convex. Swap two units and nothing changes; flip the signs of a unit’s weights and its w₂ (tanh is odd) and nothing changes. So a good set of weights comes with up to 2ᴴ·H! copies that give the same network. A convex loss would make the midpoint of a set and its copy with one unit sign-flipped at least as good, but that midpoint is the unit with every weight zero, switched off.',
+          tex: T`\tanh(-a)=-\tanh(a)\ \Rightarrow\ \text{up to }2^{H}\,H!\ \text{equal weight sets}`,
+          live: T`H=${Ph}:\ \ 2^{${H}}\cdot${H}!=${symT}` },
       ] },
     { title: 'Roll downhill',
-      body: <p>The loss is a landscape: low means few mistakes. Each step moves the weights downhill and keeps some speed from the last. The ball is the network now; its trail is the path so far.</p>,
+      body: <><p>The loss is a landscape over the weights: low means few mistakes. Each step rolls the ball a little downhill, and <b>momentum</b> carries part of the last step forward. The trail is the path so far.</p><p className="step-where">Here θ are the weights, ∇<sub>θ</sub>L the gradient, η the step size, v the velocity and β the momentum.</p></>,
       sym: T`\begin{aligned}&v\leftarrow\beta\,v+\nabla_\theta L\\&\theta\leftarrow\theta-\eta\,v\end{aligned}`,
       figure: q ? <PassFigure q={q} x={ex.x} y={ex.y} c={ex.c} phase={phase} /> : undefined,
-      live: T`\eta=${Pe},\ \ \beta=${Pb},\ \ \text{step }${S.tr!.steps}`,
+      live: T`\eta=${Pe},\ \ \beta=${Pb},\ \ \text{steps }${S.tr!.steps}`,
       params: { eta: pe, beta: pb },
       controls: <>
         {etaParam}
-        <Param label="momentum β" value={beta} min={0} max={0.95} step={0.05} onChange={setBetaV} format={(v) => fmt(v, 2)} />
+        <Param label="momentum β" value={beta} min={0} max={0.95} step={0.05} onChange={setBetaV} format={(v) => `${fmt(v, 2)} · stride ×${fmt(1 / (1 - v), 1)}`} />
       </>,
       deep: [
-        { say: 'The gradient lists, for every weight, how fast the loss rises when that weight alone is nudged. It points straight uphill, so a step against it lowers the loss fastest.',
+        { say: 'The gradient lists, for each of the n weights, how fast the loss rises when that weight alone is nudged. It points straight uphill, so a small step against it lowers the loss fastest.',
           tex: T`\nabla_\theta L=\Big(\frac{\partial L}{\partial\theta_1},\ \dots,\ \frac{\partial L}{\partial\theta_n}\Big)`,
           live: Number.isFinite(gN) ? T`n=${nTheta}\text{ weights},\ \ \|\nabla L\|=${f(gN)}` : undefined },
         { say: 'To find it, start at the output. Differentiate the sigmoid and tidy up: its slope is the output times one minus the output.',
           tex: T`\sigma'(f)=\frac{e^{-f}}{(1+e^{-f})^{2}}=\sigma\,(1-\sigma)`,
           live: q ? T`\sigma'=${f(q.p)}\,(1-${f(q.p)})=${f(q.p * (1 - q.p))}` : undefined },
-        { say: 'Take one pin’s loss ℓ and differentiate through p. The slope p(1 − p) cancels both denominators and only the error is left: what the network said minus the truth. L is the mean, so each pin carries 1/N of it.',
+        { say: 'Take one example’s loss ℓ and differentiate through p. The slope p(1 − p) cancels both denominators and only the error δ = p − y is left: what the network said minus the truth. L is the mean, so each example carries 1/N of it.',
           tex: T`\begin{aligned}&\ell=-y\log p-(1-y)\log(1-p)\\&\frac{\partial\ell}{\partial f}=\Big(\frac{1-y}{1-p}-\frac{y}{p}\Big)\,p\,(1-p)\\&\quad\ \ =p-y,\qquad\frac{\partial L}{\partial f_i}=\frac{p_i-y_i}{N}\end{aligned}`,
           live: q ? T`\delta=p-y=${f(q.p)}-${ex.c}=${f(q.d)}` : undefined },
         { say: 'The score is a weighted sum of the hidden outputs h. By the chain rule, the slope for a weight is the error δ times whatever that weight multiplied.',
@@ -416,17 +436,28 @@ export default function Learn() {
           tex: T`\begin{aligned}&h=\tanh(a),\qquad a=W_1x+b_1\\&\tanh'(a)=1-h^{2}\\&\delta_h=(w_2\,\delta)\odot(1-h^{2})\end{aligned}`,
           live: !q ? undefined : H ? T`\begin{aligned}&\text{unit }${kU + 1}:\ \ w_2=${f(w2k, 2)},\ \ h=${f(q.h[kU], 2)}\\&\delta_h=(${f(w2k, 2)})(${f(q.d)})(1-${q.h[kU] < 0 ? `(${f(q.h[kU], 2)})` : f(q.h[kU], 2)}^2)=${f(q.dh[kU])}\end{aligned}`
             : T`\text{no hidden layer to pass through}` },
-        { say: 'A first-layer weight multiplied an input, so its slope is the hidden error times that input. Average over all N pins, add the slope of the weight-decay term, and the gradient is complete.',
-          tex: T`\begin{aligned}&\frac{\partial\ell}{\partial W_1}=\delta_h\,x^{\top},\qquad\frac{\partial\ell}{\partial b_1}=\delta_h\\&\nabla_W L=\tfrac1N{\textstyle\sum_i}\nabla_W\ell_i+\lambda W\end{aligned}` },
-        { say: 'Plain descent would step by −η∇L. Momentum keeps a velocity v: a share β of the old one plus the new gradient. Unrolled, v is a fading sum of past gradients. Zigzags cancel in it; a steady slope adds up to a stride of η/(1 − β).',
+        { say: 'A first-layer weight multiplied an input, so its slope is the hidden error times that input. Average over all N examples, add the slope of the weight-decay term, and the gradient is complete.',
+          tex: T`\begin{aligned}&\frac{\partial\ell}{\partial W_1}=\delta_h\,x^{\top},\qquad\frac{\partial\ell}{\partial b_1}=\delta_h\\&\nabla_W L=\tfrac1N{\textstyle\sum_i}\nabla_W\ell_i+\alpha W\end{aligned}` },
+        { say: 'Plain gradient descent would step by −η∇L; η is also called the learning rate. Heavy-ball momentum keeps a velocity v: a share β of the old one plus the new gradient. Unrolled, v is a fading sum of past gradients. Zigzags cancel in it; a steady slope adds up to a stride of η/(1 − β).',
           tex: T`\begin{aligned}&v_{t+1}=\beta\,v_t+\nabla L(\theta_t)\\&\theta_{t+1}=\theta_t-\eta\,v_{t+1}\\&v_{t+1}={\textstyle\sum_{s\ge 0}}\,\beta^{s}\,\nabla L(\theta_{t-s})\end{aligned}`,
           live: T`\frac{\eta}{1-\beta}=\frac{${Pe}}{1-${Pb}}=${f(eta / (1 - beta), 2)}` },
+        { say: 'What backpropagation buys: one forward pass and one backward pass give all n slopes, at a small constant times the cost of the forward pass alone (reverse-mode differentiation). Nudging each weight in turn, by central differences, would take 2n full passes over the examples.',
+          tex: T`\text{cost}(\nabla L)\le c\cdot\text{cost}(L)\quad\text{vs}\quad 2n\cdot\text{cost}(L)`,
+          live: T`n=${nTheta}:\ \ 2n=${2 * nTheta}\ \text{passes, against two}` },
+        { say: 'Why a small step must go down. Assume the loss is M-smooth: its gradient changes by at most M times the distance moved, so no curvature anywhere exceeds M. Then the descent lemma bounds the loss after one plain step, and the bracket is positive exactly when η < 2/M; η = 1/M gives the largest guaranteed drop.',
+          tex: T`L(\theta-\eta\nabla L)\le L(\theta)-\eta\Big(1-\frac{M\eta}{2}\Big)\|\nabla L\|^{2}` },
+        { say: 'Add the drops over T steps with η = 1/M. The loss is never below 0, so the total drop is at most the starting loss, and some step must have had a small gradient. That is convergence to a flat point at rate 1/T, with no convexity assumed; for a convex loss with curvature at least μ > 0 everywhere, the gap shrinks by 1 − μ/M every step.',
+          tex: T`\min_{t<T}\|\nabla L(\theta_t)\|^{2}\le\frac{2M\,\big(L(\theta_0)-\inf L\big)}{T}`,
+          live: Number.isFinite(gN) ? T`T=${S.tr!.steps},\ \ \|\nabla L\|=${f(gN)}` : undefined },
+        { say: 'An edge case: a hidden unit whose sum a is far from 0 sits flat on tanh, so 1 − h² is near 0 and almost no error reaches it. It saturates and stops learning (a vanishing gradient). Starting weights of moderate size keep units in the bend of tanh.',
+          tex: T`|a|\gg 1\ \Rightarrow\ 1-h^{2}\approx 4e^{-2|a|}\to 0\ \Rightarrow\ \delta_h\to 0`,
+          live: q && H ? T`\text{unit }${kU + 1}:\ \ a=${f(q.a[kU], 2)},\ \ 1-h^{2}=${f(1 - q.h[kU] ** 2)}` : undefined },
       ] },
     { title: 'Find the safe step',
-      body: <p>The steepest curve of the valley sets a speed limit. Below it, the ball settles. Above it, each step overshoots: the trail zigzags and the loss climbs.</p>,
+      body: <><p>The sharpest bend of the valley sets the largest safe step. Below it, the ball settles near the lowest point. Above it, each step overshoots: the trail zigzags and the loss climbs.</p><p className="step-where">Here λ<sub>max</sub> is the largest eigenvalue of the <b>Hessian</b> ∇²L, the sharpest curvature, and β the momentum.</p></>,
       sym: T`\eta<\frac{2(1+\beta)}{\lambda_{\max}\!\big(\nabla^2_\theta L\big)}`,
       live: Number.isFinite(bound)
-        ? T`\begin{aligned}&\lambda_{\max}=${f(lam, 2)},\ \ \beta=${Pb},\ \ \text{bound }${f(bound, 2)}\\&\eta=${Pe}\ \Rightarrow\ \text{${over ? 'overshoots' : 'settles'}}\end{aligned}`
+        ? T`\begin{aligned}&\lambda_{\max}=${f(lam, 2)},\ \ \beta=${Pb}\ \Rightarrow\ \eta<${f(bound, 2)}\\&\eta=${Pe}\ \Rightarrow\ \text{${over ? 'overshoots' : 'settles'}}\end{aligned}`
         : T`\eta=${Pe},\ \ \beta=${Pb}`,
       params: { eta: pe, beta: pb },
       controls: <>
@@ -435,9 +466,9 @@ export default function Learn() {
         {S.diverged && <button type="button" className="btn" onClick={restore}>Return to where it settled</button>}
       </>,
       deep: [
-        { say: 'Near its lowest point any smooth loss looks like a bowl. Measure θ from that point: the bowl is a quadratic whose shape is the matrix A of second derivatives, the Hessian, and its gradient is Aθ.',
+        { say: 'Near its lowest point, a smooth loss is close to a bowl: its second-order Taylor expansion. Measure θ from that point, where the loss is L*: the bowl is a quadratic whose shape is the matrix A of second derivatives, the Hessian, and its gradient is Aθ.',
           tex: T`L(\theta)\approx L^{*}+\tfrac12\,\theta^{\top}\!A\,\theta,\qquad\nabla L=A\,\theta` },
-        { say: 'A is symmetric, so it has perpendicular directions qᵢ, each with its own curvature λᵢ. Split θ along them. One plain step multiplies each part by a fixed factor.',
+        { say: 'A is symmetric, so it has perpendicular eigenvectors qᵢ, each with its own eigenvalue λᵢ, the curvature along it. Split θ along them into parts cᵢ. One plain gradient-descent step multiplies each part by a fixed factor.',
           tex: T`\begin{aligned}&\theta_{t+1}=\theta_t-\eta A\theta_t=(I-\eta A)\,\theta_t\\&\theta={\textstyle\sum_i}c_i\,q_i:\qquad c_i\to(1-\eta\lambda_i)\,c_i\end{aligned}`,
           live: Number.isFinite(lam) ? T`1-\eta\lambda_{\max}=1-${f(eta, 2)}\cdot${f(lam, 2)}=${f(1 - eta * lam, 2)}` : undefined },
         { say: 'A part shrinks only if its factor lies between −1 and 1. The steepest direction fails first: its factor passes −1, so it flips sides and grows each step. That is the zigzag.',
@@ -445,24 +476,35 @@ export default function Learn() {
           live: Number.isFinite(lam) ? T`\text{without momentum: }\eta<\frac{2}{${f(lam, 2)}}=${f(2 / lam, 2)}` : undefined },
         { say: 'With momentum, follow one direction with curvature λ. The velocity is the last move divided by η; put that into the step and v drops out. What is left uses the last two positions.',
           tex: T`\begin{aligned}&c_{t+1}=c_t-\eta\,(\beta\,v_t+\lambda\,c_t)\\&v_t=(c_{t-1}-c_t)/\eta\\&c_{t+1}=(1+\beta-\eta\lambda)\,c_t-\beta\,c_{t-1}\end{aligned}` },
+        { say: 'Stack the last two positions into one state. Each step multiplies it by a fixed 2 × 2 matrix, the companion matrix of the recurrence, so the motion grows or dies with that matrix’s eigenvalues. Its trace is 1 + β − ηλ and its determinant is β.',
+          tex: T`\begin{pmatrix}c_{t+1}\\c_t\end{pmatrix}=\begin{pmatrix}1+\beta-\eta\lambda&-\beta\\1&0\end{pmatrix}\begin{pmatrix}c_t\\c_{t-1}\end{pmatrix}`,
+          live: Number.isFinite(lam) ? T`\lambda=\lambda_{\max}:\ \ 1+${Pb}-${Pe}\cdot${f(lam, 2)}=${f(1 + beta - eta * lam, 2)},\ \ \det=${Pb}` : undefined },
         { say: 'Try c = rᵗ: r must solve a quadratic. Its two roots multiply to β, which is below 1. Both stay inside the unit circle, so the motion dies out, exactly when the middle coefficient is smaller in size than 1 + β.',
           tex: T`\begin{aligned}&r^{2}-(1+\beta-\eta\lambda)\,r+\beta=0\\&|r_1|,|r_2|<1\iff|1+\beta-\eta\lambda|<1+\beta\end{aligned}`,
           live: Number.isFinite(rate) ? T`\text{largest }|r|=${f(rate)}\ \ \text{${rate < 1 ? 'shrinks' : 'grows'}}` : undefined },
-        { say: 'One side of that holds for any positive curvature. The other is the limit, and the steepest direction meets it first. Momentum raises the safe step by the factor 1 + β.',
+        { say: 'One side of that holds for any positive curvature. The other is the limit, and the direction of λ_max meets it first. Momentum raises the safe step by the factor 1 + β.',
           tex: T`0<\eta\lambda<2(1+\beta)\ \Rightarrow\ \eta<\frac{2(1+\beta)}{\lambda_{\max}}`,
           live: Number.isFinite(bound) ? T`\frac{2\,(1+${Pb})}{${f(lam, 2)}}=${f(bound, 2)},\qquad\eta=${Pe}` : undefined },
-        { say: 'To find the largest curvature without ever building A: multiply a random vector by A again and again and it turns towards the steepest direction. A times v is the change in the gradient between two nearby points, so two gradients a round are enough.',
+        { say: 'To find λ_max without ever building A, use power iteration: multiply a random vector by A again and again and it turns towards the direction of λ_max. The Hessian-vector product Av is the change in the gradient between two nearby points, so two gradients a round are enough.',
           tex: T`\begin{aligned}&Av\approx\frac{\nabla L(\theta+\epsilon v)-\nabla L(\theta-\epsilon v)}{2\epsilon}\\&v\leftarrow\frac{Av}{\|Av\|},\qquad\lambda_{\max}\approx v^{\top}\!Av\end{aligned}`,
           live: Number.isFinite(lam) ? T`\lambda_{\max}=${f(lam, 2)}\ \ \text{after }${POWER}\text{ rounds}` : undefined },
+        { say: 'How good is that estimate? For a symmetric matrix the direction error shrinks by |λ₂/λ₁| a round and the eigenvalue error by its square, where λ₁, λ₂ are the two largest in size. Power iteration finds the largest in size: at a lowest point no curvature is negative, so that is λ_max. The difference quotient adds an error of order ε².',
+          tex: T`|v^{\top}\!Av-\lambda_1|=O\Big(\Big|\frac{\lambda_2}{\lambda_1}\Big|^{2t}\Big)+O(\epsilon^{2})`,
+          live: Number.isFinite(lam) ? T`t=${POWER}\ \text{rounds}` : undefined },
+        { say: 'The safe step answers “does it settle?”. How fast is set by the condition number κ = λ_max/λ_min, assuming λ_min > 0. Plain descent at its best step shrinks the error by (κ − 1)/(κ + 1) a step; heavy-ball momentum, tuned, by (√κ − 1)/(√κ + 1), far faster when the valley is long and narrow.',
+          tex: T`\begin{aligned}&\eta=\tfrac{2}{\lambda_{\max}+\lambda_{\min}}:\ \ \tfrac{\kappa-1}{\kappa+1}\\&\beta=\Big(\tfrac{\sqrt\kappa-1}{\sqrt\kappa+1}\Big)^{2},\ \eta=\tfrac{4}{(\sqrt{\lambda_{\max}}+\sqrt{\lambda_{\min}})^{2}}:\ \ \tfrac{\sqrt\kappa-1}{\sqrt\kappa+1}\end{aligned}` },
+        { say: 'What the bound means for your run: it is local. One step is a smooth map of the weights and velocity; a fixed point attracts nearby starts when every eigenvalue of the map’s Jacobian is smaller than 1 in size (Ostrowski’s theorem), and those eigenvalues are the roots r above, one pair per curvature. Far from the settled weights the curvature differs, and so does the safe step.',
+          tex: T`\rho\Big(\tfrac{\partial(\theta_{t+1},v_{t+1})}{\partial(\theta_t,v_t)}\Big)<1\ \Rightarrow\ \text{settles from nearby}`,
+          live: Number.isFinite(perDigit) ? T`\text{along }\lambda_{\max}:\ |r|=${f(rate)},\ \ ${f(perDigit, 1)}\ \text{steps per tenfold shrink}` : Number.isFinite(rate) ? T`\text{along }\lambda_{\max}:\ |r|=${f(rate)}\ \ \text{grows}` : undefined },
       ] },
     { title: 'Let the rule bend',
-      body: <p>With no hidden units the seam is a straight line, and a ring defeats it. Each hidden unit adds one soft fold; together they bend the seam around the examples. Spirals want sixteen.</p>,
+      body: <><p>With no hidden units the seam is a straight line, and a ring defeats it. Each hidden unit adds one soft fold, and together they bend the seam around the examples. Two spirals need the most folds: try {UNITS[UNITS.length - 1]}.</p><p className="step-where">Here W<sub>1</sub>, b<sub>1</sub> are the hidden layer’s weights, tanh bends the point, w<sub>2</sub>, b<sub>2</sub> weigh the folds, and σ turns the result into a probability.</p></>,
       sym: T`p_\theta(x)=\sigma\big(w_2\!\cdot\tanh(W_1x+b_1)+b_2\big)`,
       figure: weights,
-      live: T`H=${Ph},\ \ |\theta|=${nTheta},\ \ \text{right on }${acc}\%`,
+      live: T`H=${Ph},\ \ |\theta|=${nTheta}\text{ weights},\ \ \text{accuracy }${acc}\%`,
       params: { H: ph },
       controls: <>
-        <Choice label="hidden units" value={S.net.H} onChange={setH} options={[{ v: 0, t: 'None' }, { v: 4, t: 'Four' }, { v: 16, t: 'Sixteen' }]} />
+        <Choice label="hidden units" value={S.net.H} onChange={setH} options={UNITS.map((v) => ({ v, t: v ? String(v) : 'None' }))} />
         <Choice label="sheet" value={S.bendTo > 0.5 ? 1 : 0} onChange={(v) => { S.bendTo = S.net.H ? v : 0; if (reduce) S.bend = S.bendTo; force(); }} options={[{ v: 0, t: 'Flat' }, { v: 1, t: 'Bent by the units' }]} />
       </>,
       deep: [
@@ -472,21 +514,29 @@ export default function Learn() {
           tex: T`h_k=\tanh\big(W_{1,k}\cdot x+b_{1,k}\big)\in(-1,1)` },
         { say: 'Together the H units send each point of the sheet to a point h with H coordinates: the sheet, folded H times. “Bent by the units” draws two of those coordinates.',
           tex: T`x\in\mathbb{R}^{2}\ \longmapsto\ h(x)\in(-1,1)^{H}` },
-        { say: 'The output is still one flat cut, a plane, but through the folded sheet. Unfold the sheet back onto the page and the flat cut becomes a curved seam.',
+        { say: 'The output is still one flat cut, a hyperplane, but through the folded sheet. Unfold the sheet back onto the page and the flat cut becomes a curved seam.',
           tex: T`f(x)=w_2\cdot h(x)+b_2,\qquad p=\sigma(f)` },
-        { say: 'Count the weights. Each unit has two weights and an offset; the output has one weight per unit and one offset. With no hidden units there are only w and b: three.',
+        { say: 'Count the weights |θ|. Each unit has two weights and an offset; the output has one weight per unit and one offset. With no hidden units there are only w and b: three.',
           tex: T`|\theta|=\underbrace{2H}_{W_1}+\underbrace{H}_{b_1}+\underbrace{H}_{w_2}+\underbrace{1}_{b_2}=4H+1`,
           live: H ? T`4\cdot${Ph}+1=${nTheta}` : T`H=${Ph}:\quad 2+1=${nTheta}` },
         { say: 'How many folds? Far from the centre every unit sits at ±1, so two folds can never close a seam round the ring. Three can, like a rounded triangle. Two spirals need a seam that winds, so many more.',
           tex: T`\text{a closed seam needs }H\ge 3`,
-          live: T`H=${Ph}:\quad\text{right on }${acc}\%` },
+          live: T`H=${Ph}:\quad\text{accuracy }${acc}\%` },
+        { say: 'Count the pieces. Each unit’s crease is a line on the sheet, and H lines cut the plane into at most 1 + H + H(H − 1)/2 regions. Make every unit steep and its output is ±1 on each side, so the score is constant on each region: the seam is drawn along these lines.',
+          tex: T`\#\text{regions}\le 1+H+\tbinom{H}{2}`,
+          live: T`H=${Ph}:\ \ ${regions}\ \text{regions at most}` },
+        { say: 'Why enough units can draw any seam. Two steep units of opposite sign make a bump: about 2 between two parallel creases, 0 outside. Such strips, at many angles and offsets, add up to bumps and then to any shape, and the universal approximation theorem makes it exact in the limit: one hidden layer of tanh units, given enough units, matches any continuous score on a bounded region as closely as wanted.',
+          tex: T`\begin{aligned}&\tanh(s(t-a))-\tanh(s(t-b))\xrightarrow{s\to\infty}2\cdot\mathbf 1_{a<t<b}\\&\forall\varepsilon\ \exists H,\theta:\ \sup_{x\in K}|f_\theta(x)-g(x)|<\varepsilon\end{aligned}` },
+        { say: 'More folds also fit mistakes: with enough units the seam can wrap a single mislabelled pin, fitting the examples and missing the rule (overfitting). Wrapping one pin needs a steep score, and the steepness is capped by the weights: tanh has slope at most 1, and the inequality 2ab ≤ a² + b² ties the cap to ‖W‖². That is why weight decay smooths the seam.',
+          tex: T`\|\nabla_x f\|\le{\textstyle\sum_k}|w_{2,k}|\,\|W_{1,k}\|\le\tfrac12\|W\|^{2}`,
+          live: H ? T`${f(lipX, 2)}\ \le\ ${f(wn, 2)}/2=${f(wn / 2, 2)}` : T`H=0:\ \ \|\nabla_x f\|=\|w\|=${f(lipX, 2)}` },
       ] },
   ];
 
   const readouts: Readout[] = [
     { label: 'loss', value: Number.isFinite(Lnow) ? Lnow : '—', digits: 3 },
-    { label: 'right', value: N0 ? Math.round(100 * e.acc) : '—', suffix: '%', answer: e.acc === 1 },
-    { label: 'safe step below', value: Number.isFinite(bound) ? bound : '—', digits: 2, answer: Number.isFinite(bound) && !over },
+    { label: 'accuracy', value: N0 ? Math.round(100 * e.acc) : '—', suffix: '%', answer: e.acc === 1 },
+    { label: 'largest safe step', value: Number.isFinite(bound) ? bound : '—', digits: 2, answer: Number.isFinite(bound) && !over },
   ];
 
   // the close: whether the network learned the reader's examples, and what decided it
@@ -494,39 +544,40 @@ export default function Learn() {
   const blown = S.diverged || over, learned = !blown && N0 > 0 && e.acc === 1, flat = !blown && !learned && Hn === 0 && e.acc < 0.95;
   const outcome: Outcome = {
     tone: learned ? 'good' : blown ? 'bad' : 'mid',
-    head: !N0 ? 'There is nothing to learn yet.' : blown ? 'The steps were too big, and the network learned nothing.' : learned ? 'The network learned your examples.' : flat ? 'One straight line cannot separate these examples.' : `The network is still learning: ${accPct}% right so far.`,
+    head: !N0 ? 'There is nothing to learn yet.' : blown ? 'The steps were too big, and training diverged.' : learned ? 'The network learned your examples.' : flat ? 'One straight line cannot separate these examples.' : `The network is still learning: ${accPct}% right so far.`,
     chose: [
       { k: 'examples planted', v: `${N0}` },
       { k: 'hidden units', v: Hn ? `${Hn}` : 'none', param: ph },
-      { k: 'step size', v: fmt(eta, 2), param: { ...pe, step: 0.1 } },
-      { k: 'momentum', v: fmt(beta, 2), param: pb },
+      { k: 'step size η', v: fmt(eta, 2), param: { ...pe, step: 0.1 } },
+      { k: 'momentum β', v: fmt(beta, 2), param: pb },
     ],
     trail: !N0 ? [] : blown ? [
-      { fig: fmt(eta, 2), unit: 'your step size', say: <>How much each correction changes the weights.</> },
-      { fig: Number.isFinite(bound) ? fmt(bound, 2) : '—', unit: 'the largest safe step', say: <>Above this, each correction overshoots and makes things worse.</> },
+      { fig: fmt(eta, 2), unit: 'your step size', say: <>It sets how far each step moves the weights.</> },
+      { fig: Number.isFinite(bound) ? fmt(bound, 2) : '—', unit: 'the largest safe step', say: <>Above this, each step overshoots and the loss grows.</> },
     ] : learned ? [
-      { fig: N0, unit: 'examples planted', say: <>Two kinds of dots. That is all the network gets.</> },
-      { fig: stepsDone, unit: 'corrections', say: <>It starts with random weights. Each correction adjusts them a little to reduce mistakes.</> },
-      { fig: accPct, suffix: '%', unit: 'on the right side', share: accPct / 100, answer: true, say: Hn ? <>Its <b>{Hn}</b> hidden units let the seam bend around your examples.</> : <>One straight seam was enough.</> },
-      ...(Number.isFinite(bound) ? [{ fig: (100 * eta) / bound, suffix: '%', unit: 'of the largest safe step', share: eta / bound, say: <>Bigger steps learn faster, up to 100%. Past that, learning breaks.</> }] : []),
+      { fig: N0, unit: 'examples planted', say: <>They come in two kinds. That is all the network gets.</> },
+      { fig: stepsDone, unit: 'steps', say: <>It starts with random weights. Each step adjusts them a little to lower the loss.</> },
+      { fig: accPct, suffix: '%', unit: 'accuracy', share: accPct / 100, answer: true, say: Hn ? <>Its <b>{Hn}</b> hidden units let the seam bend around your examples.</> : <>One straight seam was enough.</> },
+      ...(Number.isFinite(bound) ? [{ fig: (100 * eta) / bound, suffix: '%', unit: 'of the largest safe step', share: eta / bound, say: <>Bigger steps learn faster up to 100%. Past that, training diverges.</> }] : []),
     ] : flat ? [
-      { fig: accPct, suffix: '%', unit: 'right, and stuck there', share: accPct / 100, say: <>One straight line cannot split your <b>{N0}</b> examples.</> },
+      { fig: accPct, suffix: '%', unit: 'accuracy, and stuck there', share: accPct / 100, say: <>One straight line cannot split your <b>{N0}</b> examples.</> },
       { fig: 0, unit: 'hidden units', say: <>With none, the network can only draw a straight line.</> },
     ] : [
-      { fig: stepsDone, unit: 'corrections so far', say: <>Each one adjusts the weights a little to reduce mistakes.</> },
-      { fig: accPct, suffix: '%', unit: 'on the right side', share: accPct / 100, say: <>Of your {N0} examples. {S.training ? 'Still improving.' : 'Training is paused.'}</> },
+      { fig: stepsDone, unit: 'steps so far', say: <>Each one adjusts the weights a little to lower the loss.</> },
+      { fig: accPct, suffix: '%', unit: 'accuracy', share: accPct / 100, say: <>That is over your {N0} examples. {S.training ? 'It is still improving.' : 'Training is paused.'}</> },
     ],
     why: !N0 ? <>The network learns from examples. There are none yet.</>
-      : blown ? <>Your steps were too big. Every correction made the error larger, so the network stopped.</>
-      : learned ? <>No one wrote a rule. The network found it from the examples, one small correction at a time.</>
+      : blown ? <>Your steps were too big. Every step made the loss larger, so training stopped.</>
+      : learned ? <>No one wrote a rule. The network found it from the examples, one small step at a time.</>
       : flat ? <>Hidden units let the line bend.</>
-      : <>It needs more corrections{Hn ? ', or more hidden units' : ', and a line that can bend'}.</>,
-    next: !N0 ? 'Tap the sheet to plant an example.' : blown ? 'Lower the step size below the limit.' : learned ? 'Plant a dot on the wrong side and watch it relearn.' : flat ? 'Add hidden units.' : undefined,
+      : <>It needs more steps{Hn ? ', or more hidden units' : ', and a line that can bend'}.</>,
+    next: !N0 ? 'Tap the sheet to plant an example.' : blown ? 'Lower the step size below the largest safe step.' : learned ? 'Plant an example on the wrong side and watch it relearn.' : flat ? 'Add hidden units.' : undefined,
   };
 
   return (
-    <Act id="learn" n={5} title="Teach a machine to tell apart"
-      lede="Plant examples of two kinds and watch a small network find the rule. No one writes it: it comes from a score and many small steps downhill."
+    <Act id="learn" n={5} title="Teach a computer to tell things apart"
+      lede="Your inbox sorts spam from real mail, and nobody ever wrote the rule."
+      flow="A small neural network looks at examples of two kinds. A loss scores how wrong it is, and gradient descent moves every weight a small step downhill, again and again. Keep the step small enough to be safe, and the boundary bends until it separates the two kinds."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free readouts={readouts} outcome={outcome}
       hint={bendOn ? 'the sheet, bent by the hidden units' : 'tap the sheet to plant an example'}
       where="Every image classifier, spam filter and language model runs this loop: predict, score, step downhill, with billions of weights instead of a few dozen and a step kept under the curvature." />

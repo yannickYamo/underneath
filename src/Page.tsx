@@ -19,7 +19,7 @@ export default function Page({ brand, canDraw }: { brand: ReactNode; canDraw: bo
   }, []);
   return (
     <>
-      <nav className="nav" aria-label="Machines">
+      <nav className="nav" aria-label="Experiments">
         <div className="wrap">
           <a className="brand" href="#top">{brand}Underneath</a>
           {canDraw && <a className="l" href="#museum">Walk the museum</a>}

@@ -1,6 +1,6 @@
 /* Checks for the lidar model, against values worked by hand. Run: npx tsx src/acts/track/lidar.test.ts */
 import assert from 'node:assert/strict';
-import { AZ, AZC, BUDGET, BUS, C_LIGHT, D_MAX, DEG, EL_BOT, EL_TOP, LidarTrack, MIN_ROWS, blocked, matchedRows, pointsPerSecond, roiOf, rowsOn, shotsFor, spanAt, uniformRes } from './lidar';
+import { K95, AZ, AZC, BUDGET, BUS, C_LIGHT, D_MAX, DEG, EL_BOT, EL_TOP, LidarTrack, MIN_ROWS, blocked, matchedRows, pointsPerSecond, roiOf, rowsOn, shotsFor, spanAt, uniformRes } from './lidar';
 
 let n = 0;
 const near = (a: number, b: number, tol: number, msg: string) => { assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b}`); n++; };
@@ -96,4 +96,26 @@ near(spanAt(Math.atan2(6, 50), 6), Math.atan2(6, 50) - Math.atan2(4.3, 50), 1e-1
   for (let i = 0; i < 6000; i++) { Mt.step(); if (Math.hypot(...Mt.truth) > 70) { m++; if (Mt.seen >= MIN_ROWS) s++; } }
   assert.ok(m > 100 && s / m > 0.98, `matched: seen ${s}/${m} beyond 70 m`); n++; }
 
+// 7. The ID. The gate's tail: a χ² variable with 2 degrees of freedom exceeds g with chance e^(−g/2), so K95² = −2 ln 0.05.
+near(K95 * K95, -2 * Math.log(0.05), 1e-12, 'gate g = −2 ln 0.05'); near(Math.exp(-(K95 * K95) / 2), 0.05, 1e-12, 'gate tail is 5%');
+{ // a walker on the usual path with rows matched to distance keeps ID 1 through every pass behind the bus
+  const s = new LidarTrack(); s.bus = true; s.matched = true;
+  for (let i = 0; i < 300; i++) s.step(); s.renumber();
+  let backs = 0, prev = s.back; for (let i = 0; i < 9000; i++) { s.step(); if (s.back !== prev) { backs++; prev = s.back; } }
+  assert.ok(backs >= 2 && s.id === 1, `matched rows: ${backs} returns, ID ${s.id}`); n++;
+}
+{ // with even rows at 100 Hz the far walker slips between the rows, the ring outgrows the street, and the ID is lost
+  const s = new LidarTrack(); s.bus = true;
+  for (let i = 0; i < 300; i++) s.step(); s.renumber();
+  for (let i = 0; i < 9000; i++) s.step();
+  assert.ok(s.id > 1, `even rows lose the far walker: ID ${s.id}`); n++;
+}
+{ // a walker who turns back behind the bus steps out far from the prediction and gets a new ID
+  const s = new LidarTrack(); s.bus = true; s.truth = [36, 40.6]; s.dragging = true; s.target = [60, 40.6];
+  for (let i = 0; i < 300; i++) s.step(); s.renumber();
+  let k = 0; while (s.seen >= MIN_ROWS && k < 2000) { s.step(); k++; }
+  for (let i = 0; i < 40; i++) s.step();
+  s.target = [36, 40.6]; for (let i = 0; i < 800; i++) s.step();
+  assert.ok(s.back && !s.back.kept && s.back.m > K95 && s.id === 2, `turned back: m = ${s.back?.m}, ID ${s.id}`); n++;
+}
 console.log(`${n} checks passed`);

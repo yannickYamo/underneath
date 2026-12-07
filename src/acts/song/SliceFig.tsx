@@ -1,4 +1,4 @@
-/* The slice under the playhead passing through the transform: N samples, times the window, become N/2 pitches.
+/* The slice under the playhead passing through the transform: N samples, times the window, become N/2 frequency bins.
    Every curve is the data the scene is using right now; nothing here is drawn for effect. */
 import { smooth } from '../../lib/curve';
 
@@ -34,8 +34,8 @@ export function SliceFig({ raw, win, w, spec, top, run }: { raw: Float32Array; w
   );
   return (
     <svg className={run ? 'plot sg-fig run' : 'plot sg-fig'} viewBox={`0 0 ${W} ${T + H + 4}`} role="img"
-      aria-label={`The ${N} samples under the playhead, the same samples faded by the window, and the ${K} pitches they turn into`}>
-      {panel(0, `${N} samples`, true)}{panel(xb, '× window', true)}{panel(xc, `${K} pitches`, false)}
+      aria-label={`The ${N} samples under the playhead, the same samples faded by the window, and the ${K} frequency bins they turn into`}>
+      {panel(0, `${N} samples`, true)}{panel(xb, '× window', true)}{panel(xc, `${K} bins`, false)}
       <polyline className="raw" points={wave(raw, 0, s)} />
       <path className="quiet" d={hann(1)} /><path className="quiet" d={hann(-1)} />
       <polyline className="raw" points={wave(win, xb, s)} />

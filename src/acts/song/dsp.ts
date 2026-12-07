@@ -9,7 +9,9 @@ export const SR = 8000, TUNE_S = 20;
 export type Params = { N: number; hop: number; dk: number; dm: number; perSec: number; fan: number; snipS: number };
 export const DEFAULTS: Params = { N: 512, hop: 256, dk: 7, dm: 4, perSec: 24, fan: 5, snipS: 5 };
 /** The pairing zone in real units, so it means the same at any window: 1.28 s ahead, ±1 kHz. */
-const ZONE_S = 1.28, ZONE_HZ = 1000;
+export const ZONE_S = 1.28, ZONE_HZ = 1000;
+/** Summits this far under the loudest cell never count (dB); a clear answer needs MIN_VOTES in one shift and LEAD times the runner-up. */
+export const FLOOR_DB = 60, MIN_VOTES = 5, LEAD = 2;
 export const NAMES = ['Lantern', 'Tidewater', 'Copper Kite', 'Slow Orbit'];
 
 /* radix-2 FFT, X_k = Σ x_n e^{-2πikn/N}, in place */
@@ -75,7 +77,7 @@ function summits(sp: Spec, P: Params): Peak[] {
   const { S, M, K } = sp, { dk, dm } = P, row = new Float32Array(M * K), nb = new Float32Array(M * K), out: Peak[] = [];
   for (let m = 0; m < M; m++) for (let k = 0; k < K; k++) { let v = -1e9; for (let b = Math.max(0, k - dk); b <= Math.min(K - 1, k + dk); b++) v = Math.max(v, S[m * K + b]); row[m * K + k] = v; }
   for (let m = 0; m < M; m++) for (let k = 0; k < K; k++) { let v = -1e9; for (let a = Math.max(0, m - dm); a <= Math.min(M - 1, m + dm); a++) v = Math.max(v, row[a * K + k]); nb[m * K + k] = v; }
-  for (let m = 0; m < M; m++) for (let k = 3; k < K - 1; k++) { const v = S[m * K + k]; if (v >= nb[m * K + k] && v > sp.mx - 60) out.push({ m, k, v }); }
+  for (let m = 0; m < M; m++) for (let k = 3; k < K - 1; k++) { const v = S[m * K + k]; if (v >= nb[m * K + k] && v > sp.mx - FLOOR_DB) out.push({ m, k, v }); }
   return out.sort((p, q) => q.v - p.v);
 }
 const keep = (cand: Peak[], M: number, P: Params) => cand.slice(0, Math.round((P.perSec * ((M - 1) * P.hop + P.N)) / SR)).sort((p, q) => p.m - q.m || p.k - q.k);
@@ -152,7 +154,7 @@ export function makeSnippet(tune: number, start: number, noise: number, P: Param
   return { P, tune, start, noise, x, sp, pk, hs, res, survive, snr, winner, runnerUp, lookups };
 }
 /** A clear answer: enough votes in one shift, and well ahead of every other song. */
-export const isClear = (s: Snippet) => s.res[s.winner].best >= 5 && s.res[s.winner].best >= 2 * s.runnerUp;
+export const isClear = (s: Snippet) => s.res[s.winner].best >= MIN_VOTES && s.res[s.winner].best >= LEAD * s.runnerUp;
 
 /** One N-sample slice from second `t`: magnitude in dB for bins 0..N/2−1 (f_k = k·f_s/N). */
 export function slice(x: Float32Array, t: number, N: number): Float32Array {
@@ -177,7 +179,7 @@ export function votesUpTo(hits: { tune: number; d: number; t: number }[], upTo: 
   const res = mp.map((m) => { let best = 0, at = 0; for (const [d, c] of m) if (c > best) { best = c; at = d; } return { mp: m, best, at }; });
   let w = 0; res.forEach((v, i) => { if (v.best > res[w].best) w = i; });
   const runner = Math.max(0, ...res.filter((_, i) => i !== w).map((v) => v.best));
-  return { res, w, runner, clear: res[w].best >= 5 && res[w].best >= 2 * runner };
+  return { res, w, runner, clear: res[w].best >= MIN_VOTES && res[w].best >= LEAD * runner };
 }
 
 /** The N samples under second `t`, as the transform receives them: raw, and multiplied by the Hann window. */

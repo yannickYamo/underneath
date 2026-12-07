@@ -70,7 +70,7 @@ export function PassFigure({ q, x, y, c, phase }: { q: Pass; x: number; y: numbe
         {cell(xP, YB, String(c), { on: lit(xP, back) })}
         <text className="lp-op" x={xP + W / 2} y={YB + 20} textAnchor="middle">label y</text>
       </svg>
-      <figcaption>the circled pin: forward to p, then its error back. Each step does this for every pin.</figcaption>
+      <figcaption>The circled pin goes forward to p, then its error goes back. Each step does this for every example.</figcaption>
     </figure>
   );
 }

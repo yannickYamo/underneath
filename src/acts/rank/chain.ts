@@ -1,4 +1,4 @@
-/* The web as a Markov chain: the link table, the Google matrix, power iteration. */
+/* The web as a Markov chain: the link table, the matrix with jumps, power iteration. */
 export const NAMES = ['home', 'news', 'wiki', 'shop', 'blog', 'forum', 'docs', 'maps', 'mail', 'tips'];
 export const n = NAMES.length, TRAP = 9, SHOP = 3;
 // the trap starts with no links: a dead end
@@ -7,6 +7,8 @@ export const BASE = [[1, 2, 3, 4], [0, 2, 5], [6, 0, 7], [0, 8], [1, 5, 9], [4, 
 export const POS: [number, number][] = [[4.6, 4.6], [1.4, 1.2], [7.4, 1.3], [9.4, 4.8], [1.4, 7.4], [5.6, 8.0], [9.4, 8.6], [1.2, 4.4], [4.4, 0.9], [2.4, 10.4]];
 
 export type Links = number[][];
+/** a round that moves the shares by less than this (in the 1-norm) counts as settled */
+export const SETTLE = 1e-6;
 export const eff = (links: Links, i: number, trapOn: boolean) => (i === TRAP && trapOn ? [TRAP] : links[i]);
 
 /** The surfer's transition matrix, one row per page (rows sum to 1). With alpha < 1 the surfer
@@ -33,7 +35,7 @@ export function settle(M: Float64Array[]) {
   const avg = new Float64Array(n); // time average: the long-run share of visits even when the crowd keeps swinging
   for (let k = 1; k <= 3000; k++) {
     const nx = mult(pi, M);
-    if (l1(nx, pi) < 1e-6) return { pi: nx, steps: k };
+    if (l1(nx, pi) < SETTLE) return { pi: nx, steps: k };
     for (let i = 0; i < n; i++) avg[i] += nx[i] / 3000;
     pi = nx;
   }
@@ -44,13 +46,13 @@ export const argmax = (a: ArrayLike<number>) => { let b = 0; for (let i = 1; i <
 export function sample(row: Float64Array) { let r = Math.random(), j = 0; for (; j < n - 1; j++) { r -= row[j]; if (r <= 0) break; } return j; }
 
 /** Power iteration from even shares, kept round by round: out[k] = r_k with r_0 = 1/n and
-    r_{k+1} = r_k M. Stops when a round moves the shares by less than 1e-6, or at `cap` rounds. */
+    r_{k+1} = r_k M. Stops when a round moves the shares by less than SETTLE, or at `cap` rounds. */
 export function rounds(M: Float64Array[], cap = 120): Float64Array[] {
   const out = [new Float64Array(n).fill(1 / n)];
   for (let k = 1; k <= cap; k++) {
     const nx = mult(out[k - 1], M);
     out.push(nx);
-    if (l1(nx, out[k - 1]) < 1e-6) break;
+    if (l1(nx, out[k - 1]) < SETTLE) break;
   }
   return out;
 }

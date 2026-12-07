@@ -10,7 +10,7 @@ export class Boundary extends Component<{ name: string; children: ReactNode }, {
     return (
       <section className="act"><div className="wrap">
         <p className="kick">{this.props.name}</p>
-        <p>This machine stopped. <button type="button" className="btn" onClick={() => this.setState({ err: null })}>Restart it</button></p>
+        <p>This experiment stopped. <button type="button" className="btn" onClick={() => this.setState({ err: null })}>Restart it</button></p>
       </div></section>
     );
   }
