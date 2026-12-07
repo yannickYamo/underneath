@@ -444,8 +444,8 @@ export default function Song() {
 
   const readouts: Readout[] = [
     { label: 'playhead', value: `${fmt(hd, 2)} s` },
-    { label: 'peaks', value: sn.pk.length },
-    { label: 'fingerprints', value: sn.hs.length },
+    step === 3 ? { label: 'votes so far', value: won.best } : { label: 'loudest here', value: `${int(spec.topHz)} Hz` },
+    { label: 'peaks heard', value: sn.pk.filter((q) => q.m <= mHead).length },
     { label: 'match', value: step === 3 ? (V.clear ? `${NAMES[V.w]} · ${fmt(foundS, 1)} s` : 'listening') : '—', answer: step === 3 && right },
   ];
 
@@ -480,7 +480,7 @@ export default function Song() {
   return (
     <Act id="song" n={1} title={`Name a song from ${P.snipS} seconds of noise`}
       lede="A phone hears a few seconds of a song in a noisy room and names it almost instantly."
-      flow="It turns the sound into a spectrogram, keeps only the loudest time-frequency peaks, and hashes pairs of peaks into fingerprints. Then it looks them up in a database of known songs. Noise makes a few random matches, but only the right song's fingerprints keep lining up at the same moment, so it wins the vote."
+      flow="Here’s the trick. The phone turns the sound into a spectrogram: a map of which frequencies are loud, moment by moment. It keeps only the loudest peaks, pairs them up, and turns each pair into a fingerprint. Then it looks the fingerprints up. Noise makes a few random matches, but the right song’s matches all agree on one moment, and that agreement wins."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free
       hint={narrow ? 'drag to scrub' : 'drag across the sound to scrub it'} readouts={readouts} outcome={outcome}
       where="The same fingerprints check that an advert really aired, find duplicate uploads among billions of videos and spot songs inside soundtracks; the same spectrogram starts the pipelines that name birds from their song." />

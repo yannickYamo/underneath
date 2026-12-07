@@ -269,7 +269,7 @@ export default function Photo() {
   const kKeep = L ? (() => { let j = 1; while (j < r && energy(L, j) < KEEP) j++; return j; })() : 0;
   const floor = Math.sqrt(MN) / (2 * WHITE), under = L ? L.filter((l) => l.s < floor).length : 0;
   const steps: Step[] = [
-    { title: 'A photo is a table',
+    { title: 'Read the photo as a table',
       body: <p>Each pixel stores one brightness, from 0 for black to {WHITE} for white. This photo has m = {m} rows and n = {n} columns of pixels, so it is a <b>matrix</b> A of {MN.toLocaleString('en')} numbers.</p>,
       sym: T`A\in\mathbb R^{m\times n},\quad mn\ \text{numbers}`,
       live: T`\begin{aligned}&\text{row }${P('row', pi + 1)},\ \text{column }${P('col', pj + 1)}:\ \text{brightness }${a255}\\&\text{one of }mn=${m}\cdot ${n}=${MN.toLocaleString('en')}\ \text{numbers}\end{aligned}`,
@@ -334,7 +334,7 @@ export default function Photo() {
           tex: T`a_{ij}\ge 0\ \Rightarrow\ v_1\ge 0,\ \ u_1\ge 0\ \ (\text{up to one common sign})`,
           live: L && min1 > -1e-9 ? T`\text{smallest entry of }u_1,v_1:\ ${f(Math.max(0, min1), 3)}\ \ge 0` : undefined },
       ] },
-    { title: 'Keep the heavy ones',
+    { title: 'Keep the heavy layers',
       body: <p>Each layer costs a column, a row and a weight: {m} + {n} + 1 = {one} numbers. Keep the first k layers, and the <b>rebuilt</b> photo A<sub>k</sub> sharpens as layers come back.</p>,
       sym: T`\begin{aligned}&A_k=\textstyle\sum_{i\le k}\sigma_i\,u_iv_i^{\top}\\&\text{cost}=k(m+n+1)\end{aligned}`,
       figure: L && F ? <Stairs L={L} k={kk} setK={setK} note={`first ${kk} of ${r} weights kept · ${pct(eK)}% of the energy Σσ²`} /> : undefined,
@@ -368,7 +368,7 @@ export default function Photo() {
           tex: T`k_{\min}=\min\Big\{k:\ \frac{\sum_{i\le k}\sigma_i^{2}}{\sum_i\sigma_i^{2}}\ge ${fmt(100 * KEEP, 0)}\%\Big\}`,
           live: L ? T`k_{\min}=${kKeep}:\ \ ${pct(energy(L, kKeep), 2)}\%,\ \ ${pct(cost(kKeep, m, n) / MN)}\%\ \text{of}\ mn` : undefined },
       ] },
-    { title: 'Nothing comes closer',
+    { title: 'Prove nothing comes closer',
       body: <p>The plate set aside is the error A − A<sub>k</sub>. Its size, squared, is exactly the sum of the squared weights you threw away, and <b>no other</b> picture built from k layers is closer. Drop in a photo of yours; it never leaves this page.</p>,
       sym: T`\begin{aligned}&\min_{\operatorname{rank}B\le k}\lVert A-B\rVert_F\\&=\lVert A-A_k\rVert_F=\sqrt{\textstyle\sum_{i>k}\sigma_i^2}\end{aligned}`,
       figure: L && F ? <Stairs L={L} k={kk} setK={setK} drop note={`thrown away: ${r - kk} weights · √Σσ² = ${f(F.tailK, 3)}`} /> : undefined,
@@ -449,8 +449,8 @@ export default function Photo() {
 
   return (
     <Act id="photo" n={3} title="Shrink a photo to a tenth"
-      lede="A photo shrinks to a tenth of its size and still looks like the same photo."
-      flow="A photo is a table of numbers, and most of them repeat their neighbours. The singular value decomposition peels that table into layers, heaviest first. Keep the few heavy layers, drop the rest, and the picture survives. No other set of layers that size comes closer."
+      lede="Your phone can shrink a photo to a tenth of its size, and it still looks like the same photo."
+      flow="A photo is just a table of numbers, and most of them repeat their neighbours. The singular value decomposition peels that table into layers, heaviest first. Keep the few heavy layers, drop the rest, and the picture survives. No other choice of layers that size gets closer."
       steps={steps} step={step} setStep={setStep} scene={scene} hint={hint} sceneRef={sceneRef} readouts={readouts} outcome={outcome}
       where="Recommenders guess taste from the few heavy layers of a who-liked-what table, search finds topics in words by documents, LoRA tunes a language model through a low-rank update, and cutting the light layers strips noise." />
   );

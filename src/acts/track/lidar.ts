@@ -19,6 +19,8 @@ export const RR = 0.1 * DEG;                // row spacing inside the aimed wind
 export const CONF = 0.95;                   // the ring holds the walker with this probability
 export const K95 = Math.sqrt(-2 * Math.log(1 - CONF)); // its radius in standard deviations (2 degrees of freedom)
 export const DROP = 400;                    // m²: a track whose position variance (trace) outgrows this is dropped
+/** while hidden, the walker may carry on, stop, or turn back: three guesses, as multiples of the last velocity */
+export const GUESSES = [{ s: 1, name: 'carried on' }, { s: 0, name: 'stopped' }, { s: -1, name: 'turned back' }] as const;
 export const REACQ = 0.2;                   // seconds unseen after which a detection is a return, to be matched to the ID
 
 export type M = number[][];
@@ -116,7 +118,9 @@ export class LidarTrack {
   est: number[] | null = null; P: M | null = null; K = 0; last: ReturnType<typeof rowsOn> = [];
   meas: { p: V2; t: number }[] = []; trail: V2[] = []; estTrail: V2[] = []; lostFor = 0; err: number[] = [];
   /** the ID on the track, the next one to give, and the last return: how long unseen, how many standard deviations out, kept or not */
-  id = 0; nextId = 1; back: { gap: number; m: number; kept: boolean } | null = null; lastZ = -Infinity;
+  id = 0; nextId = 1; back: { gap: number; m: number; kept: boolean; guess: number } | null = null; lastZ = -Infinity;
+  /** the estimate at the last detection: where the three guesses start from */
+  seenAt: { p: V2; v: V2 } | null = null;
   rnd = rng(7);
   get dt() { return 1 / this.f; }
   /** Base resolution: what the budget leaves for the rest of the field once the window takes its share. */
@@ -133,13 +137,13 @@ export class LidarTrack {
   }
   path(t: number): V2 { return [50 + 32 * Math.sin(0.07 * t - 0.9), 40.6 + 0.6 * Math.sin(0.31 * t)]; }
   /** drop the track: the next detection starts a new one, with a new ID */
-  drop() { this.est = null; this.P = null; this.estTrail = []; this.lostFor = 0; }
+  drop() { this.est = null; this.P = null; this.estTrail = []; this.lostFor = 0; this.seenAt = null; }
   reset() { this.drop(); this.err = []; this.id = 0; this.nextId = 1; this.back = null; }
   /** count IDs afresh from the track there is now */
   renumber() { this.nextId = this.est ? 2 : 1; this.id = this.est ? 1 : 0; this.back = null; }
   private start(z: V2) {
     this.est = [z[0], z[1], 0, 0]; this.P = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 4, 0], [0, 0, 0, 4]];
-    this.id = this.nextId++; this.lostFor = 0; this.estTrail = [];
+    this.id = this.nextId++; this.lostFor = 0; this.estTrail = []; this.seenAt = { p: [z[0], z[1]], v: [0, 0] };
   }
   step() {
     const dt = this.dt; this.t += dt;
@@ -162,7 +166,7 @@ export class LidarTrack {
     const gap = this.t - this.lastZ;
     if (z) this.lastZ = this.t;
     if (!this.est || !this.P) {
-      if (z) { if (this.id) this.back = { gap, m: Infinity, kept: false }; this.start(z); }
+      if (z) { if (this.id) this.back = { gap, m: Infinity, kept: false, guess: -1 }; this.start(z); }
     } else {
       const F = Fm(dt);
       this.est = mv(F, this.est); this.P = add(mul(mul(F, this.P), tr(F)), Qm(this.q, dt));
@@ -173,8 +177,24 @@ export class LidarTrack {
         // a return after being unseen is the same person only if it lands inside the gate: a Mahalanobis test on
         // S = P + R0, with R0 the noise of a detection that just clears the bar of MIN_ROWS rows (the gate drawn in the scene)
         const R0 = this.sz * this.sz, ga = P[0][0] + R0, gc = P[1][1] + R0, gd = ga * gc - b * b;
-        const back = gap > REACQ, m = back ? Math.sqrt((gc * y[0] * y[0] - 2 * b * y[0] * y[1] + ga * y[1] * y[1]) / gd) : 0;
-        if (back) this.back = { gap, m, kept: m <= K95 };
+        const back = gap > REACQ;
+        let m = 0;
+        if (back) {
+          // each guess moves the last estimate on by s·v for the time unseen; the return is matched to the nearest
+          const mah = (u: number[]) => Math.sqrt((gc * u[0] * u[0] - 2 * b * u[0] * u[1] + ga * u[1] * u[1]) / gd);
+          const A = this.seenAt ?? { p: [this.est[0], this.est[1]] as V2, v: [this.est[2], this.est[3]] as V2 };
+          let best = 0; m = Infinity;
+          GUESSES.forEach((g, i) => {
+            const q = [A.p[0] + g.s * A.v[0] * gap, A.p[1] + g.s * A.v[1] * gap], mi = mah([z[0] - q[0], z[1] - q[1]]);
+            if (mi < m) { m = mi; best = i; }
+          });
+          const g = GUESSES[best];
+          if (m <= K95 && g.s !== 1) { // that guess becomes the estimate the detection corrects
+            this.est = [A.p[0] + g.s * A.v[0] * gap, A.p[1] + g.s * A.v[1] * gap, g.s * A.v[0], g.s * A.v[1]];
+            y[0] = z[0] - this.est[0]; y[1] = z[1] - this.est[1];
+          }
+          this.back = { gap, m, kept: m <= K95, guess: best };
+        }
         if (back && m > K95) { this.start(z); this.K = 0; } else {
           const K = mul(P.map((r) => [r[0], r[1]]), Si);
           this.est = this.est.map((v, i) => v + K[i][0] * y[0] + K[i][1] * y[1]);
@@ -182,6 +202,7 @@ export class LidarTrack {
           const P2 = P.map((r, i) => r.map((v, j) => v - KHP[i][j]));
           this.P = P2.map((r, i) => r.map((v, j) => (v + P2[j][i]) / 2));
           this.K = (K[0][0] + K[1][1]) / 2; this.lostFor = 0;
+          this.seenAt = { p: [this.est[0], this.est[1]], v: [this.est[2], this.est[3]] };
         }
       } else { this.K = 0; this.lostFor += dt; }
       // a track whose doubt outgrows the street is dropped and found again from scratch

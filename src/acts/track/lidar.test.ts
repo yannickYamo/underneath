@@ -110,12 +110,16 @@ near(K95 * K95, -2 * Math.log(0.05), 1e-12, 'gate g = −2 ln 0.05'); near(Math.
   for (let i = 0; i < 9000; i++) s.step();
   assert.ok(s.id > 1, `even rows lose the far walker: ID ${s.id}`); n++;
 }
-{ // a walker who turns back behind the bus steps out far from the prediction and gets a new ID
-  const s = new LidarTrack(); s.bus = true; s.truth = [36, 40.6]; s.dragging = true; s.target = [60, 40.6];
+// a walker who walks through, or turns back, behind the bus is matched by the guess that fits, and keeps the ID;
+// with only the carried-on guess, the same return would land far outside the gate
+for (const [back, want] of [[36, 2], [-1, 0]] as const) {
+  const s = new LidarTrack(); s.bus = true; s.matched = true; s.truth = [36, 40.6]; s.dragging = true; s.target = [80, 40.6];
   for (let i = 0; i < 300; i++) s.step(); s.renumber();
   let k = 0; while (s.seen >= MIN_ROWS && k < 2000) { s.step(); k++; }
   for (let i = 0; i < 40; i++) s.step();
-  s.target = [36, 40.6]; for (let i = 0; i < 800; i++) s.step();
-  assert.ok(s.back && !s.back.kept && s.back.m > K95 && s.id === 2, `turned back: m = ${s.back?.m}, ID ${s.id}`); n++;
+  if (back > 0) s.target = [back, 40.6];
+  for (let i = 0; i < 1500 && !(s.back && s.back.gap > 0); i++) s.step();
+  for (let i = 0; i < 300; i++) s.step();
+  assert.ok(s.back && s.back.kept && (want === 0 ? s.back.guess === 0 : s.back.guess !== 0) && s.id === 1, `${back > 0 ? 'turned back' : 'walked through'}: ${JSON.stringify(s.back)}, ID ${s.id}`); n++;
 }
 console.log(`${n} checks passed`);

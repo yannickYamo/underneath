@@ -577,7 +577,7 @@ export default function Learn() {
   return (
     <Act id="learn" n={5} title="Teach a computer to tell things apart"
       lede="Your inbox sorts spam from real mail, and nobody ever wrote the rule."
-      flow="A small neural network looks at examples of two kinds. A loss scores how wrong it is, and gradient descent moves every weight a small step downhill, again and again. Keep the step small enough to be safe, and the boundary bends until it separates the two kinds."
+      flow="Nobody writes the rule. A small neural network looks at examples of two kinds, and a loss scores how wrong it is. Gradient descent nudges every weight a small step downhill, again and again. Keep the steps small enough to be safe, and the boundary bends until it separates the two kinds."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free readouts={readouts} outcome={outcome}
       hint={bendOn ? 'the sheet, bent by the hidden units' : 'tap the sheet to plant an example'}
       where="Every image classifier, spam filter and language model runs this loop: predict, score, step downhill, with billions of weights instead of a few dozen and a step kept under the curvature." />

@@ -24,7 +24,7 @@ const PAGES = NAMES.map((_, i) => i + 1);
 const EVEN = new Float64Array(n).fill(1 / n);
 const FRAC = ['', '1', '\\tfrac12', '\\tfrac13', '\\tfrac14', '\\tfrac15', '\\tfrac16', '\\tfrac17', '\\tfrac18', '\\tfrac19'];
 const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
-const height = (s: number) => Math.min(4.3, 0.2 + 10 * s);
+const height = (s: number, top: number) => 0.2 + (4.1 * s) / Math.max(top, 1e-9); // the largest share on show is the tallest tower
 const tx = (i: number) => T`\text{${NAMES[i]}}`;
 const ONE_N = T`\tfrac1{${n}}`;
 const SETTLE_EXP = Math.round(-Math.log10(SETTLE)); // SETTLE = 10^−SETTLE_EXP
@@ -97,7 +97,8 @@ export default function Rank() {
   const kNow = Math.min(S.k, kMax);
   const rk = traj[kNow];
   const share = step === 2 ? Array.from(rk) : Array.from(settled.pi);
-  const H = useEasedArray(share.map(height), step === 2 ? 9 : 6);
+  const hTop = Math.max(...share, ...settled.pi); // one scale for the round and the settled shares
+  const H = useEasedArray(share.map((x) => height(x, hTop)), step === 2 ? 9 : 6);
   const top = argmax(settled.pi);
   const focus = sel >= 0 ? sel : step === 2 ? top : 0;
 
@@ -221,7 +222,7 @@ export default function Rank() {
       ? [[k ? `each of ${k} links` : 'no links', k ? fmt(alpha / k, 3) : '—'], [tele < 0 ? 'any page, jump' : `${NAMES[tele]}, jump`, fmt(1 - alpha, 3)], ...(k ? [] : [['every page', fmt(alpha / n, 3)] as [string, string]])]
       : [...into.slice(0, 3).map(({ i, c }) => [`from ${NAMES[i]}`, fmt(c, 3)] as [string, string]), ['the rest', fmt(into.slice(3).reduce((s, x) => s + x.c, 0), 3)]];
   const rows = full; // on a phone the step's own live line carries these numbers, and the city keeps the room
-  const head = step === 0 ? [`${NAMES[focus]} links to`, `${k || 0}`] : step === 1 ? [`${NAMES[focus]} sends`, `α ${fmt(alpha, 2)}`] : [`into ${NAMES[focus]}`, fmt(mult(rk, G)[focus], 3)];
+  const head = step === 0 ? [`${NAMES[focus]} links to`, `${k || 0}`] : step === 1 ? [`${NAMES[focus]} sends`, `α ${fmt(alpha, 2)}`] : [`into ${NAMES[focus]}, this round`, fmt(mult(rk, G)[focus], 3)];
   const cw = 168, ch = calloutRef.current?.offsetHeight ?? 100;
   let lead: [number, number] | null = null;
   const svgEl = svgRef.current, host = sceneRef.current;
@@ -301,16 +302,16 @@ export default function Rank() {
   const bestIn = ins.length ? ins.reduce((b, i) => (exact[i] / links[i].length > exact[b] / links[b].length ? i : b)) : -1;
 
   /* the numbers the reader can drag */
-  const pRow: ParamDef = { label: 'the page whose row is read', value: row, values: PAGES, set: (x) => pick(x - 1) };
-  const pA: ParamDef = { label: 'follows a link, α', value: alpha, min: 0.5, max: 0.99, step: 0.01, set: (x) => setAlpha(Math.round(x * 100) / 100) };
+  const pRow: ParamDef = { label: 'page whose row of P is shown', value: row, values: PAGES, set: (x) => pick(x - 1) };
+  const pA: ParamDef = { label: 'chance of following a link, α', value: alpha, min: 0.5, max: 0.99, step: 0.01, set: (x) => setAlpha(Math.round(x * 100) / 100) };
   const pK: ParamDef = { label: 'round k', value: kNow, min: 0, max: kMax, step: 1, set: (x) => { const Q = L.current; Q.k = x; Q.user = true; Q.play = false; force(); } };
-  const pE: ParamDef = { label: 'digits of precision', value: digits, values: [1, 2, 3, 4, 5, 6, 7, 8, 9], set: setDigits };
+  const pE: ParamDef = { label: 'stop at error below 10^−d', value: digits, values: [1, 2, 3, 4, 5, 6, 7, 8, 9], set: setDigits };
 
   /* the figures: one row of the table, and the shares flowing to the fixed point */
   const pc = (x: ArrayLike<number>) => Array.from(x, (q) => 100 * q);
   const rowFig = (
     <Matrix rows={[pc(M[focus])]} digits={1} cols={NAMES} hot={(_, j) => (step === 0 ? !k || out.includes(j) : j === J)}
-      caption={step === 0 ? `row ${row} of P: where a surfer on ${NAMES[focus]} goes next, in %` : `row ${row} of G: the links scaled by α, plus the jump, in %`} />
+      caption={step === 0 ? `row ${row} of P: where a surfer on ${NAMES[focus]} goes next, in %` : `row ${row} of G: the links scaled by α, plus the jump, in %${k ? '' : `. ${NAMES[focus]} has no links, so the example column is ${NAMES[J]}, one of the n it can reach`}`} />
   );
   const flowFig = (
     <Matrix rows={[pc(rk), pc(exact)]} digits={1} cols={NAMES} hot={(i, j) => i === 1 && j === argmax(exact)}
@@ -319,8 +320,8 @@ export default function Rank() {
 
   const steps: Step[] = [
     {
-      title: 'Links become chances',
-      body: <p>A surfer clicks a random link, again and again. Each page i splits one unit of <b>chance</b> evenly among its out(i) links, so P<sub>ij</sub> is the chance of moving from i to j. A page with no links sends the surfer to any of the n pages.</p>,
+      title: 'Turn links into chances',
+      body: <p>A surfer clicks a random link, again and again. Each page i splits one unit of <b>chance</b> (probability) evenly among its out(i) links, so P<sub>ij</sub>, an entry of the table (matrix) P, is the chance of moving from i to j. A page with no links sends the surfer to any of the n pages.</p>,
       sym: T`\begin{aligned}&P_{ij}=\tfrac{1}{\operatorname{out}(i)}\ \text{ if } i\to j,\ \text{else }0\\&P_{ij}=\tfrac1n\ \text{ if }\operatorname{out}(i)=0\end{aligned}`,
       figure: rowFig,
       live: k
@@ -349,19 +350,14 @@ export default function Rank() {
         { say: <>Clicks compose. The chance of going from i to j in two clicks adds up every page h in between, which is the (i, j) entry of the product P². After k clicks it is the entry of P<sup>k</sup>, and a crowd that starts at r<sub>0</sub> stands at r<sub>0</sub>P<sup>k</sup> (the Chapman–Kolmogorov equation).</>,
           tex: T`(P^2)_{ij}=\sum_h P_{ih}\,P_{hj},\qquad r_k=r_0\,P^{k}`,
           live: T`\begin{aligned}&\text{row }${P('i', row)}:\ \text{back on }${nm}\text{ after two clicks}\\&(P^2)_{${nm},${nm}}=${fmt(back, 3)}\end{aligned}` },
-        { say: 'When is one answer guaranteed? The convergence theorem for finite Markov chains: if the table is irreducible (every page can reach every other) and aperiodic (the lengths of round trips from a page have greatest common divisor 1), then r₀P^k tends to the same r from every start r₀. A dangling page sends a surfer back to itself in one click, so on an irreducible web with a dangling page the period is 1.',
-          tex: T`d(i)=\gcd\{k\ge1:\ (P^k)_{ii}>0\}=1`,
-          live: graph.strong ? T`\text{this web: irreducible, period }d=${graph.per}` : T`\text{this web: not irreducible}` },
-        { say: <>Even when the rounds never settle, their average does. The average r̄<sub>K</sub> of the first K rounds converges, and a round changes it by only (r<sub>K</sub> − r<sub>0</sub>)/K, so its limit is left unchanged by a round: the long-run share of time on each page. When a web never settles, this act reads the shares from that average. On a web split into separate groups it depends on where the crowd began.</>,
-          tex: T`\bar r_K=\frac1K\sum_{k=0}^{K-1}r_k,\qquad \bar r_KP-\bar r_K=\frac{r_K-r_0}{K}\ \to\ 0` },
         { say: 'What it means when you tap: page i’s links share one unit of chance. A new link cuts each of the others from 1/out(i) to 1/(out(i) + 1).',
           tex: T`\frac{1}{\operatorname{out}(i)}\ \longrightarrow\ \frac{1}{\operatorname{out}(i)+1}`,
           live: k ? T`\text{row }${P('i', row)}:\ ${fr}\to${FRAC[k + 1] ?? `1/${k + 1}`}\ \text{ on each link}` : T`\text{row }${P('i', row)}:\ ${ONE_N}\text{ to every page}\to1\text{ on the new link}` },
       ],
     },
     {
-      title: 'The surfer gets bored',
-      body: <p>Clicking alone, the surfer can get trapped in a corner of the web. So they follow a link with chance <b>α</b>, and otherwise jump to page j with chance v<sub>j</sub>: any page evenly, or always one. The high arcs are jumps.</p>,
+      title: 'Let the surfer jump',
+      body: <p>Clicking alone, the surfer can get trapped, swing in a cycle, or stay split in separate groups. A jump fixes all three: they follow a link with chance <b>α</b>, and otherwise jump to page j with chance v<sub>j</sub>, any page evenly or always one. The high arcs are jumps.</p>,
       sym: T`G_{ij}=\alpha P_{ij}+(1-\alpha)v_j`,
       figure: rowFig,
       live: T`\begin{aligned}&\text{row }${P('i', row)}:\ G_{${nm},${tx(J)}}=${fmt(alpha * Pij + (1 - alpha) * vj, 3)}\\&=${P('a', fmt(alpha, 2))}\cdot${fr}+${fmt(1 - alpha, 2)}\cdot${tele < 0 ? ONE_N : vj}\end{aligned}`,
@@ -371,6 +367,11 @@ export default function Rank() {
         <Choice label="jumps land on" value={tele} options={JUMPS} onChange={setTele} />
       </>,
       deep: [
+        { say: 'When is one answer guaranteed? The convergence theorem for finite Markov chains: if the table is irreducible (every page can reach every other) and aperiodic (the lengths of round trips from a page have greatest common divisor 1), then r₀P^k tends to the same r from every start r₀. A dangling page can send a surfer back to itself in one click (chance 1/n), so on an irreducible web with a dangling page the period is 1.',
+          tex: T`d(i)=\gcd\{k\ge1:\ (P^k)_{ii}>0\}=1`,
+          live: graph.strong ? T`\text{this web: irreducible, period }d=${graph.per}` : T`\text{this web: not irreducible}` },
+        { say: <>Even when the rounds never settle, their average does. The average r̄<sub>K</sub> of the first K rounds converges, and a round changes it by only (r<sub>K</sub> − r<sub>0</sub>)/K, so its limit is left unchanged by a round: the long-run share of time on each page. When a web never settles, the towers show this average. It is a fair long-run share of time, but no round ever reaches it, and on a web split into separate groups it depends on where the crowd began. That is why it is not a ranking, and why the jump is needed.</>,
+          tex: T`\bar r_K=\frac1K\sum_{k=0}^{K-1}r_k,\qquad \bar r_KP-\bar r_K=\frac{r_K-r_0}{K}\ \to\ 0` },
         { say: <>Give the surfer a second move. With chance α they follow a link exactly as before. With chance 1 − α they jump to page j with chance v<sub>j</sub>, wherever they are. The v<sub>j</sub> add to one; “any page” means every v<sub>j</sub> is 1/n.</>,
           tex: T`G_{ij}=\alpha P_{ij}+(1-\alpha)\,v_j`,
           live: T`G_{${nm},${tx(J)}}=${P('a', fmt(alpha, 2))}\cdot${fr}+${fmt(1 - alpha, 2)}\cdot${tele < 0 ? ONE_N : vj}=${fmt(alpha * Pij + (1 - alpha) * vj, 3)}` },
@@ -400,14 +401,14 @@ export default function Rank() {
       ],
     },
     {
-      title: 'The shares settle',
-      body: <p>Spread the surfers evenly, then run round after round of clicks with the table G. Each round multiplies the error by α or less, so the shares r<sub>k</sub> after round k settle at <b>r = rG</b>. That is the ranking; now try to buy the top.</p>,
+      title: 'Solve for the settled shares',
+      body: <><p>The ranking is the one row of shares r (adding to 1) that a round of clicks leaves unchanged: <b>r = rG</b>. Find it by spreading the surfers evenly and repeating rounds; each round shrinks the error by a factor of α or better, so the shares settle (converge).</p><p>Now try to game it: the first button builds a link farm for the {NAMES[SHOP]}.</p></>,
       sym: T`\begin{aligned}&r=rG\\&\lVert r_k-r\rVert_1\le 2\alpha^k\end{aligned}`,
       figure: flowFig,
       live: T`\begin{aligned}&r_{${nm}}=${fmt(rk[focus], 3)}\ \text{ at round }k=${P('k', kNow)}\\&\lVert r_k-r\rVert_1=${fmt(err, 4)}\le 2\cdot${P('a', fmt(alpha, 2))}^{${kNow}}=${fmt(2 * alpha ** kNow, 4)}\end{aligned}`,
       params: { k: pK, a: pA, e: pE },
       controls: <>
-        <button type="button" className="btn" onClick={farm}>Make the {NAMES[SHOP]} win</button>
+        <button type="button" className="btn" onClick={farm}>Build a link farm for the {NAMES[SHOP]}</button>
         <button type="button" className="btn" onClick={reset}>Reset the web</button>
       </>,
       deep: [
@@ -453,7 +454,7 @@ export default function Rank() {
 
   const readouts: Readout[] = [
     { label: 'top page', value: NAMES[top], answer: true },
-    { label: 'its share', value: 100 * settled.pi[top], digits: 1, suffix: '%' },
+    { label: `${NAMES[focus]}'s share`, value: 100 * (step === 2 ? rk[focus] : settled.pi[focus]), digits: 1, suffix: '%' },
     step === 2
       ? { label: 'round', value: kNow }
       : { label: 'rounds to settle', value: Number.isFinite(settled.steps) ? settled.steps : 'never' },
@@ -469,7 +470,7 @@ export default function Rank() {
   const pcs = (x: number) => `${fmt(100 * x, 1)}%`, stuck = !Number.isFinite(settled.steps);
   const outcome: Outcome = {
     tone: stuck ? 'bad' : 'good',
-    head: stuck ? 'On this web no page comes out on top.' : `${cap(NAMES[top])} is the page that matters most on your web.`,
+    head: stuck ? 'On this web the surfers never settle, so there is no steady ranking.' : `${cap(NAMES[top])} is the page that matters most on your web.`,
     chose: [
       { k: 'the web', v: `${edited ? 'rewired by you' : 'as it started'}, ${nLinks} links` },
       step === 0 ? { k: pA.label, v: '1 · never jumps' } : { k: pA.label, v: run(alpha), param: pA },
@@ -478,6 +479,7 @@ export default function Rank() {
     ],
     trail: stuck ? [
       { fig: 'never', unit: 'settles', say: <>Imagine surfers clicking links at random. Here they keep bouncing between the same pages, or get trapped in a dead end.</> },
+      { fig: 100 * settled.pi[top], digits: 1, suffix: '%', unit: `of the time on ${NAMES[top]}, on average`, share: 1, say: <>The towers show this long-run average. It depends on where the surfers start, so it cannot rank the pages.</> },
     ] : [
       { fig: 100 * settled.pi[top], digits: 1, suffix: '%', unit: `of surfers are on ${NAMES[top]}`, share: 1, answer: true,
         say: <>Imagine surfers clicking links at random. This is the share of them on {NAMES[top]} at any moment. That share is its rank.</> },
@@ -494,15 +496,15 @@ export default function Rank() {
     ],
     why: stuck ? <>With no steady share, there is no ranking to read.</>
       : <>A page ranks high when busy pages link to it. No one has to judge the page itself.</>,
-    next: stuck ? 'Go to step 2 to give them a way out.' : edited ? undefined : 'Tap two towers to add or cut a link. The ranking updates.',
+    next: stuck ? 'Go to step 2 to give them a way out.' : edited ? undefined : 'Tap the page that links, then the page it links to. The ranking updates.',
   };
 
   return (
     <Act id="rank" n={2} title="Find the page that matters"
-      lede="You type a few words, and out of billions of pages a search engine puts the right one first."
-      flow="Every link counts as a vote, and a vote from an important page counts for more. To settle that loop, imagine a surfer clicking links at random who now and then gets bored and jumps anywhere. The share of time the surfer spends on each page settles to one answer, and that is the page's rank."
+      lede="Many pages match what you search for, and a search engine shows first the one the rest of the web links to most."
+      flow="Treat every link as a vote. But a vote from an important page should count for more, and importance is the thing we’re trying to find. So imagine a surfer clicking links at random, who now and then gets bored and jumps anywhere. The page where the surfer spends the most time is the page that matters."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free
-      hint={sel < 0 ? 'tap a tower, then another, to add or cut a link' : `now tap a page for ${NAMES[sel]} to link to`}
+      hint={sel < 0 ? 'tap the page that links, then the page it links to' : `now tap a page for ${NAMES[sel]} to link to`}
       readouts={readouts} outcome={outcome}
       where="The same idea ranks research papers by their citations, suggests the next video from what people watched together, and finds the key people in a network." />
   );
