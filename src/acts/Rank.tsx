@@ -502,7 +502,7 @@ export default function Rank() {
   return (
     <Act id="rank" n={2} title="Find the page that matters"
       lede="Many pages match what you search for, and a search engine shows first the one the rest of the web links to most."
-      flow="Think of the web as a matrix of probabilities: each entry is the chance that a surfer on one page clicks to another. Let the surfer click on and on, now and then jumping anywhere, and the share of time spent on each page settles. That share is the page’s rank, high when busy pages link to it."
+      flow="Here’s the idea. Put the web in a matrix of probabilities, where each entry is the chance that someone on one page clicks through to another. Now let a surfer click around forever, jumping to a random page every so often. The share of time they spend on a page is its rank, and you get a high one when busy pages link to you."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free
       hint={sel < 0 ? 'tap the page that links, then the page it links to' : `now tap a page for ${NAMES[sel]} to link to`}
       readouts={readouts} outcome={outcome}

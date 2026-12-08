@@ -450,7 +450,7 @@ export default function Photo() {
   return (
     <Act id="photo" n={3} title="Shrink a photo to a tenth"
       lede="Your phone can shrink a photo to a tenth of its size, and it still looks like the same photo."
-      flow="A photo is a matrix of brightness values, and each row is nearly a copy of its neighbours. The singular value decomposition splits it into layers, each a column times a row with a weight. The heaviest layers hold most of the picture, so keep a few and drop the rest. No other choice of that many layers gets closer."
+      flow="A photo is just a matrix of brightness values, and each row looks a lot like the next. The singular value decomposition splits that matrix into layers. Each layer is a column times a row, with a weight for how much of the picture it carries. Keep the few heaviest and bin the rest. And you can’t do better: no other set of that many layers gets closer."
       steps={steps} step={step} setStep={setStep} scene={scene} hint={hint} sceneRef={sceneRef} readouts={readouts} outcome={outcome}
       where="Recommenders guess taste from the few heavy layers of a who-liked-what table, search finds topics in words by documents, LoRA tunes a language model through a low-rank update, and cutting the light layers strips noise." />
   );

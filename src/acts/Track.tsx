@@ -387,7 +387,7 @@ export default function Track() {
   return (
     <Act id="track" n={4} title="Know it's the same person after a bus"
       lede="A sensor on a pole counts people crossing the street, and must not count someone twice just because a bus hid them."
-      flow="The lidar sweeps the street in rows of laser points, and a cluster tall enough becomes a person with an ID. A Kalman filter predicts where they go next, with a ring for how unsure it is. Behind the bus it can only predict, so it keeps three guesses: carried on, stopped, turned back. Step out inside one of their rings and you keep your ID."
+      flow="The lidar sweeps the street in rows of laser points, and a cluster tall enough to be a person gets an ID. A Kalman filter uses each detection to guess where that person goes next, with a ring for how sure it is. Behind the bus it can only guess, so it keeps three guesses going: they carried on, they stopped, or they turned back. Come out inside any of those rings and you keep your ID."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free
       hint="drag on the street to move the walker" readouts={readouts} outcome={outcome}
       where="The same predict-and-correct loop guides aircraft and satellites, steadies phone cameras, follows hands in headsets, and lets a robot vacuum know where it is. Sensors that aim where the filter expects the target are how radars and lidars track many objects with one beam." />
