@@ -225,7 +225,7 @@ function ReadoutView({ r }: { r: Readout }) {
 /** One experiment: a few steps beside a live scene. Moving through the steps, or a parameter inside one,
     changes the scene and the maths together. */
 export function Act(p: {
-  id: string; n: number; title: string; lede: string; flow: string;
+  id: string; n: number; title: string; lede: string; flow: React.ReactNode;
   steps: Step[]; step: number; setStep: (i: number) => void;
   scene: ReactNode; hint?: string; sceneRef?: React.Ref<HTMLDivElement>; free?: boolean;
   readouts?: Readout[]; outcome?: Outcome; where: ReactNode;
