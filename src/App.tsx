@@ -35,7 +35,7 @@ export default function App() {
   const toPage = (e: React.MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     e.preventDefault(); setLeaf('in');
-    setTimeout(() => { location.hash = '#page'; window.scrollTo(0, 0); setLeaf('out'); setTimeout(() => setLeaf(null), 520); }, 620);
+    setTimeout(() => { location.hash = '#page'; window.scrollTo(0, 0); setLeaf('out'); setTimeout(() => setLeaf(null), 300); }, 440);
   };
   useEffect(() => {
     const f = () => setMuseum(inMuseum());

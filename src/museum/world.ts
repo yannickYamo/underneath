@@ -1044,7 +1044,7 @@ export class World {
     // the book
     if (this.openI !== null) {
       const was = this.o;
-      this.o = Math.max(0, Math.min(1, this.o + (this.dir * dt) / 1.05));
+      this.o = Math.max(0, Math.min(1, this.o + (this.dir * dt) / 0.8));
       if (this.dir === 1 && was < 0.8 && this.o >= 0.8) this.ev.shown();
       this.placeBook();
       if (this.dir === -1 && this.o === 0) {

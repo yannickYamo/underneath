@@ -40,8 +40,13 @@ function addNote(x: Float32Array, t: number, dur: number, f: number, amp: number
   const i0 = (t * SR) | 0, n = Math.min(x.length - i0, (dur * 1.3 * SR) | 0);
   for (let h = 1; h <= 4; h++) {
     if (f * h > 3800) break;
-    const a = amp / h ** 1.3, w = (2 * Math.PI * f * h) / SR;
-    for (let i = 0; i < n; i++) x[i0 + i] += a * Math.min(1, i / 80) * Math.exp(-i / (dur * SR * 0.6)) * Math.sin(w * i);
+    // a decaying sine, a·e^(−i/τ)·sin(wi), stepped by one rotation and one decay per sample instead of exp and sin
+    const a = amp / h ** 1.3, w = (2 * Math.PI * f * h) / SR, cw = Math.cos(w), sw = Math.sin(w), g = Math.exp(-1 / (dur * SR * 0.6));
+    let sn = 0, cs = 1, env = a;
+    for (let i = 0; i < n; i++) {
+      x[i0 + i] += (i < 80 ? i / 80 : 1) * env * sn;
+      const s2 = sn * cw + cs * sw; cs = cs * cw - sn * sw; sn = s2; env *= g;
+    }
   }
 }
 function synth(k: number) {
