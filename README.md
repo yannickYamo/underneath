@@ -44,3 +44,7 @@ npm run dev      # live reload
 npm test         # the maths checks
 npm run build    # a static site in dist/
 ```
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

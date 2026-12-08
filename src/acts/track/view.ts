@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
-import { proj } from '../../iso/iso';
+import { proj } from '../../iso/space';
 
 /** The container's size in CSS pixels. */
 export function useBox(ref: RefObject<HTMLElement | null>) {

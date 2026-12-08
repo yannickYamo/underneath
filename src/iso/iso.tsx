@@ -1,21 +1,13 @@
 /* A small isometric engine in SVG. World axes: x to the lower right, y to the lower left, z up.
    One world unit = U svg units. Faces take their colours from the tokens (component layer). */
-import { createContext, useContext, useMemo, type ReactNode, type SVGProps } from 'react';
+import { createContext, useMemo, type ReactNode, type SVGProps } from 'react';
+import { C30, U, proj, type P3 } from './space';
 
-export const U = 40;
-const C30 = Math.cos(Math.PI / 6);
-export type P3 = [number, number, number];
-
-export function proj(x: number, y: number, z = 0): [number, number] {
-  return [(x - y) * C30 * U, (x + y) * 0.5 * U - z * U];
-}
 const pt = (x: number, y: number, z: number) => proj(x, y, z).join(',');
-export const depth = (x: number, y: number, z = 0) => x + y + z * 0.01;
 
 /* ---------- scene ---------- */
 type Bounds = { x0: number; x1: number; y0: number; y1: number; z0?: number; z1: number };
 const SceneCtx = createContext<{ vb: [number, number, number, number] }>({ vb: [0, 0, 1, 1] });
-export const useScene = () => useContext(SceneCtx);
 
 /** Fits the projected box of `bounds` into the svg, with `pad` (fraction) around it. */
 export function IsoScene({ bounds, fit, pad = 0.06, children, label, svgRef, ...rest }: { bounds: Bounds; fit?: P3[]; pad?: number; children: ReactNode; label: string; svgRef?: React.Ref<SVGSVGElement> } & SVGProps<SVGSVGElement>) {
@@ -36,14 +28,6 @@ export function IsoScene({ bounds, fit, pad = 0.06, children, label, svgRef, ...
   );
 }
 
-/** Pointer → world point on the plane z (default 0). */
-export function toWorld(svg: SVGSVGElement, clientX: number, clientY: number, z = 0): [number, number] {
-  const m = svg.getScreenCTM();
-  if (!m) return [0, 0];
-  const p = new DOMPoint(clientX, clientY).matrixTransform(m.inverse());
-  const X = p.x / (C30 * U), Y = (p.y + z * U) / (0.5 * U); // X = x - y, Y = x + y
-  return [(X + Y) / 2, (Y - X) / 2];
-}
 
 /* ---------- solids ---------- */
 export type Tone = 'slab' | 'plinth' | 'answer' | 'ghost' | 'paper' | 'solid';

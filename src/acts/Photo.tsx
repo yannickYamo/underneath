@@ -6,7 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useInView } from 'motion/react';
 import { Act, P, type ParamDef, type Readout, type Step, type Outcome } from '../ui/Act';
 import { Param } from '../ui/Param';
-import { Box, IsoScene, Label, Plane, Wire, proj, toWorld, type P3 } from '../iso/iso';
+import { Box, IsoScene, Label, Plane, Wire } from '../iso/iso';
+import { proj, toWorld, type P3 } from '../iso/space';
 import { useEasedArray } from '../lib/anim';
 import { ditherURL, token } from '../lib/dither';
 import { fmt } from '../lib/num';

@@ -3,7 +3,8 @@ import { useReducedMotion } from 'motion/react';
 import { Act, P, type ParamDef, type Readout, type Step, type Outcome } from '../ui/Act';
 import { Matrix } from '../ui/Matrix';
 import { Choice, Param } from '../ui/Param';
-import { Box, Cyl, IsoScene, Label, Plane, Wire, proj, toWorld, type P3 } from '../iso/iso';
+import { Box, Cyl, IsoScene, Label, Plane, Wire } from '../iso/iso';
+import { proj, toWorld, type P3 } from '../iso/space';
 import { useFrame, useOnScreen } from '../lib/anim';
 import { fmt } from '../lib/num';
 import { useSvgScale } from './rank/useSvgScale';
@@ -332,7 +333,7 @@ export default function Track() {
         { say: `Fix the spacing inside the window at Δθ_r = ${RRD}° and solve for the spacing Δθ_b the rest of the field is left with.`, tex: T`\Delta\theta_b=\sqrt{\frac{\Phi\Theta-\omega}{N/f-\omega/\Delta\theta_r^{2}}}`, live: T`\Delta\theta_b=${deg(rb)}^\circ\quad(\text{even: }${deg(rEven)}^\circ)` },
         { say: 'The window is the ring as the pole sees it: its width across, times its depth, both in angle. a is the ring’s long half-axis.', tex: T`\omega\approx\frac{2a}{d}\Big(\arctan\frac{h}{d-a}-\arctan\frac{h-H_w}{d+a}\Big)`, live: roi ? T`\omega=${fmt((roi.az1 - roi.az0) / DEG, 1)}^\circ\times ${fmt((roi.el1 - roi.el0) / DEG, 1)}^\circ` : T`\omega=0\ \text{(not aimed)}` },
         { say: 'Inside it the walker collects L/Δθ_r rows. The loop closes: more rows, less noise, a smaller ring, a smaller window.', tex: T`n\approx\frac{L}{\Delta\theta_r}`, live: T`n=${nRows}` },
-        { say: `Found at once: a walker stepping out inside the window holds ${MIN_ROWS} rows from the first frame as long as they span that many fine rows, On paper that pushes the reliable range out by the ratio of the two spacings; in practice the top edge of the field and the sensor’s own range end it much sooner.`, tex: T`d_{\text{rel}}=\frac{H_w}{${MIN_ROWS}\,\Delta\theta_r}\quad\text{vs}\quad\frac{H_w}{${MIN_ROWS}\,\Delta\theta_b}`, live: T`${fmt(Math.min(D_MAX, WALKER_H / (MIN_ROWS * RR)), 0)}\text{ m inside (capped at the sensor’s }${D_MAX}\text{ m)}\ \text{vs}\ ${fmt(WALKER_H / (MIN_ROWS * rb), 0)}\text{ m elsewhere}` },
+        { say: `Found at once: a walker stepping out inside the window holds ${MIN_ROWS} rows from the first frame as long as they span that many fine rows. On paper that pushes the reliable range out by the ratio of the two spacings; in practice the top edge of the field and the sensor’s own range end it much sooner.`, tex: T`d_{\text{rel}}=\frac{H_w}{${MIN_ROWS}\,\Delta\theta_r}\quad\text{vs}\quad\frac{H_w}{${MIN_ROWS}\,\Delta\theta_b}`, live: T`${fmt(Math.min(D_MAX, WALKER_H / (MIN_ROWS * RR)), 0)}\text{ m inside (capped at the sensor’s }${D_MAX}\text{ m)}\ \text{vs}\ ${fmt(WALKER_H / (MIN_ROWS * rb), 0)}\text{ m elsewhere}` },
         { say: 'The price: the budget is fixed, so the rest of the field gets coarser rows. A second person far from the ring is seen over a shorter range; a real sensor opens one window per track and shares the budget between them.', tex: T`\frac{\partial\,\Delta\theta_b}{\partial\,\omega}>0` },
         { say: 'Why it stays stable: the window is the ring grown to the walker’s size, and the ring stays small while detections keep coming. Each detection makes the next one more likely, so a track that is aimed at rarely needs the ID test at all.', tex: T`n\uparrow\ \Rightarrow\ R\downarrow\ \Rightarrow\ P\downarrow\ \Rightarrow\ \omega\downarrow` },
       ],
