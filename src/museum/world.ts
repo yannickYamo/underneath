@@ -59,8 +59,8 @@ void main(){
   float z = lin(vUv);
   // depth of field: sharp round the visitor, softer nearer and farther, read from the picture's own smaller copies
   float coc = clamp((abs(z - f.x) - f.y) / f.z, 0.0, 1.0), lod = coc * f.w;
-  vec4 c = textureLod(t, vUv, lod);
-  if (lod > 0.25) { vec2 r = px * exp2(lod) * 0.8; c = (c + textureLod(t, vUv + r * vec2(0.92, 0.38), lod) + textureLod(t, vUv + r * vec2(-0.38, 0.92), lod) + textureLod(t, vUv + r * vec2(-0.92, -0.38), lod) + textureLod(t, vUv + r * vec2(0.38, -0.92), lod)) / 5.0; }
+  vec4 c = textureLod(t, vUv, lod > 0.5 ? lod : 0.0);
+  if (lod > 0.5) { vec2 r = px * exp2(lod) * 0.8; c = (c + textureLod(t, vUv + r * vec2(0.92, 0.38), lod) + textureLod(t, vUv + r * vec2(-0.38, 0.92), lod) + textureLod(t, vUv + r * vec2(-0.92, -0.38), lod) + textureLod(t, vUv + r * vec2(0.38, -0.92), lod)) / 5.0; }
   // the pen: a line wherever one card ends against another or folds, its weight wandering as a hand's does
   vec2 at = vUv / px;
   vec4 w4 = texture2D(ns, at * 0.00045);
@@ -133,7 +133,7 @@ export class World {
   private fine = window.matchMedia('(pointer: fine)').matches;
   private last = 0;
   private dirty = true;
-  private budget = 4.2e6;                     // pixels drawn per frame; lowered if this machine cannot keep up
+  private budget = 4.2e6;                     // pixels drawn per frame; raised quickly to the screen's own (up to 4K) while this machine keeps up, lowered if it cannot
   private slow = 0;
   private count = 0;
   private hasMoved = false;
@@ -1017,8 +1017,8 @@ export class World {
         const full = Math.min(8.4e6, (this.canvas.clientWidth || 1) * (this.canvas.clientHeight || 1) * Math.min(window.devicePixelRatio || 1, this.fine ? 3 : 2) ** 2);
         if (this.slow > 30 && this.rt?.samples) { this.rt.samples = 0; this.rt.dispose(); this.aa = -1; this.hold = 600; }
         else if (this.slow > 30 && this.budget > 1.3e6) { const was = Math.min(this.budget, full); this.cap = was * 0.95; this.capAge = 0; this.budget = Math.max(1.3e6, was * 0.74); this.hold = 900; this.resize(); }
-        else if (this.slow < 3 && !this.hold && this.budget < full && this.budget * 1.3 < this.cap) { this.budget *= 1.3; this.hold = 240; this.resize(); }
-        else if (this.slow < 3 && !this.hold && this.budget >= full && this.aa === 0 && this.rt) { this.rt.samples = 4; this.rt.dispose(); this.aa = 1; this.hold = 600; }
+        else if (this.slow < 3 && !this.hold && this.budget < full && this.budget * 1.3 < this.cap) { this.budget = Math.min(full, this.budget * 1.45); this.hold = 20; this.resize(); }
+        else if (this.slow < 3 && !this.hold && this.budget >= full && this.aa === 0 && this.rt) { this.rt.samples = 4; this.rt.dispose(); this.aa = 1; this.hold = 120; }
         this.count = 30; this.slow = 0;
       }
     }
@@ -1062,7 +1062,7 @@ export class World {
     if (!this.rt) { this.r.render(this.scene, this.cam); return; }
     // through the lens: sharp where the visitor stands, soft in front and behind; with a book open, sharp on the book and the hall falls away
     const zf = -this.v3.set(this.pos.x, 1.2, this.pos.z).applyMatrix4(this.cam.matrixWorldInverse).z, o = ease(this.o);
-    this.lens.uniforms.f.value.set(zf + (BD - zf) * o, 7.5 - 5.5 * o, 26 - 16 * o, 3.1 + Math.log2(this.lens.uniforms.nf.value.z));
+    this.lens.uniforms.f.value.set(zf + (BD - zf) * o, 14 - 11 * o, 40 - 26 * o, 1.4 + Math.log2(this.lens.uniforms.nf.value.z));
     this.r.setRenderTarget(this.rt); this.r.render(this.scene, this.cam);
     this.r.setRenderTarget(null); this.r.render(this.lensScene, this.lensCam);
   };

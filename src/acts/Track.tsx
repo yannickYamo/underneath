@@ -178,7 +178,9 @@ export default function Track() {
       </g>
       {roi && poly(roiPoly(roi, S.h), { fill: 'var(--accent)', fillOpacity: 0.07, stroke: 'var(--accent)', strokeWidth: 0.8, strokeDasharray: '3 3' })}
       {roiRows.map((a, i) => <Wire key={`q${i}`} pts={a} tone="accent" width={0.5} opacity={0.6} />)}
-      {S.bus && poly(shadow, { fill: 'var(--concrete-300)', fillOpacity: 0.55, stroke: 'none' })}
+      {/* the bus's blind zone: a quiet outline, clipped to the drawn range, never a grey mass */}
+      {S.bus && poly(shadow.map(([x, y, z]) => { const r = Math.hypot(x, y), k = r > RANGE ? RANGE / r : 1; return [x * k, y * k, z] as P3; }), { fill: 'none', stroke: 'var(--line-strong)', strokeWidth: 0.8, strokeDasharray: '2 4' })}
+      {S.bus && step >= 1 && <Label at={[(BUS.x0 + BUS.x1) / 2 + 14, (BUS.y0 + BUS.y1) / 2 + 9.5, 0]} align="middle" size={fs * 0.85}>hidden from the lidar</Label>}
       {/* what the filter believes */}
       {step >= 1 && S.est && S.P && (
         <>
