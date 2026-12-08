@@ -69,9 +69,6 @@ void main(){
   float e = max(abs(lin(vUv + j + vec2(o.x, 0.0)) + lin(vUv + j - vec2(o.x, 0.0)) - 2.0 * z), abs(lin(vUv + j + vec2(0.0, o.y)) + lin(vUv + j - vec2(0.0, o.y)) - 2.0 * z)) / z;
   float line = smoothstep(0.0022, 0.007, e) * (1.0 - 0.75 * coc) * c.a * (0.8 + 0.2 * w4.b);
   vec3 col = mix(c.rgb, ink, 0.86 * line);
-  // the lens darkens toward its corners
-  vec2 v = (vUv - 0.5) * vec2(1.05, 1.2);
-  col *= 1.0 - 0.36 * smoothstep(0.34, 0.95, dot(v, v) * 1.9);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`;

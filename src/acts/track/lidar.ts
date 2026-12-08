@@ -1,7 +1,7 @@
 /* A roadside lidar on a pole, scanning the street in horizontal rows, and a Kalman filter that
    follows a walker from its detections. A detection needs at least three rows on the walker; a
-   bus can hide some or all of them; the filter can aim a dense region of rows at where it believes
-   the walker is. All lengths in metres, angles in radians. */
+   bus can hide some or all of them; the sensor's processor can aim a dense region of rows at the
+   filter's prediction. All lengths in metres, angles in radians. */
 import { rng } from '../../lib/num';
 
 export const DEG = Math.PI / 180;

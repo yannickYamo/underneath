@@ -301,7 +301,7 @@ export default function Photo() {
       body: <p>Any matrix splits into r layers, each a column u times a row v<sup>⊤</sup>, scaled by a <b>weight</b> σ, its singular value. The weights fall fast: the first {HEAVY} carry {F ? pct(F.e3) : '…'}% of the energy, the sum of the squared entries. The first alone carries {F ? pct(F.e1) : '…'}%, mostly the overall brightness.</p>,
       sym: T`A=\textstyle\sum_{i=1}^{r}\sigma_i\,u_iv_i^{\top}`,
       figure: Li ? <Outer layer={Li} i={ii} i0={oi} j0={oj} h={4} w={5} at={[pi - oi, pj - oj]} /> : undefined,
-      live: L && F ? T`\begin{aligned}&i=${P('i', ii)}:\ \sigma_i=${f(si, 2)}\\&\tfrac{\sigma_i^2}{\sum_j\sigma_j^2}=${pc(sh)}\%\\&\text{layers 1 to }${ii}\text{ of }r=${r}\\&\Rightarrow ${pct(upTo)}\%\ \text{of the energy}\end{aligned}` : T`i=${P('i', ii)}`,
+      live: L && F ? T`\begin{aligned}&i=${P('i', ii)}:\ \sigma_i=${f(si, 2)}\\&\tfrac{\sigma_i^2}{\sum_j\sigma_j^2}=${pc(sh)}\%\\&\text{layers 1 to }${ii}\text{ of }\min(m,n)=${r}\\&\Rightarrow ${pct(upTo)}\%\ \text{of the energy}\end{aligned}` : T`i=${P('i', ii)}`,
       params: { i: pI, row: pRow, col: pCol },
       deep: [
         { say: <>Multiply the photo by its own transpose. The product S is square, n by n, and symmetric: swapping its rows and columns changes nothing.</>,
@@ -425,7 +425,7 @@ export default function Photo() {
   const outcome: Outcome | undefined = !F ? undefined : {
     tone: ratio >= 1 ? 'bad' : lost <= 0.1 ? 'good' : 'mid',
     head: ratio >= 1 ? `At ${kk} layers the photo is no smaller than before.`
-      : lost <= 0.1 ? `The photo now takes ${fmt(1 / ratio, 1)} times less space, and still reads.`
+      : lost <= 0.1 ? `The photo is now stored in ${fmt(1 / ratio, 1)} times fewer numbers, and still reads.`
       : `${fmt(1 / ratio, 1)} times less space, but the detail is gone.`,
     chose: [
       { k: 'photo', v: `${pic && pic.name !== 'the sample' ? 'your own' : 'the sample'}, ${m} × ${n} pixels` },
@@ -433,11 +433,11 @@ export default function Photo() {
     ],
     trail: [
       { fig: MN, unit: 'numbers in the photo', say: <>Each of the {m} × {n} pixels stores one brightness.</> },
-      { fig: stored, unit: 'numbers stored', share: Math.min(1, ratio), say: <>You keep <b>{kk}</b> {kk === 1 ? 'layer' : 'layers'} of {one1} numbers each. That is <b>{fmt(100 * ratio, 1)}%</b> of the original.</> },
+      { fig: stored, unit: 'numbers stored', share: Math.min(1, ratio), say: <>You keep <b>{kk}</b> {kk === 1 ? 'layer' : 'layers'} of {one1} numbers each. That is <b>{fmt(100 * ratio, 1)}%</b> of the original count of numbers.</> },
       ...(ratio >= 1 ? [
         { fig: Math.floor(MN / one1), unit: 'layers is the limit', say: <>Beyond this, the layers take more space than the photo itself.</> },
       ] : [
-        { fig: 1 / ratio, digits: 1, suffix: '×', unit: 'smaller', answer: true, say: <>That is the same photo, rebuilt from {kk === 1 ? 'that one layer' : `those ${kk} layers`}.</> },
+        { fig: 1 / ratio, digits: 1, suffix: '×', unit: 'fewer numbers', answer: true, say: <>That is the same photo, rebuilt from {kk === 1 ? 'that one layer' : `those ${kk} layers`}.</> },
         { fig: 100 * lost, digits: 1, suffix: '%', unit: 'error, of ‖A‖', share: lost,
           say: <>{lost <= 0.03 ? 'It is hard to tell from the original.' : lost <= 0.1 ? 'Edges are a little soft. Everything is still recognisable.' : 'Big shapes survive. Fine detail does not.'}</> },
       ]),
@@ -449,7 +449,7 @@ export default function Photo() {
 
   return (
     <Act id="photo" n={3} title="Shrink a photo to a tenth"
-      lede="Your phone can shrink a photo to a tenth of its size, and it still looks like the same photo."
+      lede="A photo can shrink to a tenth of its size and still look like the same photo. Here is one way to do it, and a proof that it is the best of its kind."
       flow="A photo is just a matrix of brightness values, and each row looks a lot like the next. The singular value decomposition splits that matrix into layers. Each layer is a column times a row, with a weight for how much of the picture it carries. Keep the few heaviest and bin the rest. And you can’t do better: no other set of that many layers gets closer."
       steps={steps} step={step} setStep={setStep} scene={scene} hint={hint} sceneRef={sceneRef} readouts={readouts} outcome={outcome}
       where="Recommenders guess taste from the few heavy layers of a who-liked-what table, search finds topics in words by documents, LoRA tunes a language model through a low-rank update, and cutting the light layers strips noise." />

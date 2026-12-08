@@ -470,29 +470,29 @@ export default function Rank() {
   const pcs = (x: number) => `${fmt(100 * x, 1)}%`, stuck = !Number.isFinite(settled.steps);
   const outcome: Outcome = {
     tone: stuck ? 'bad' : 'good',
-    head: stuck ? 'On this web the surfers never settle, so there is no steady ranking.' : `${cap(NAMES[top])} is the page that matters most on your web.`,
+    head: stuck ? 'On this web the shares keep swinging round a cycle, so no round gives a final ranking.' : `${cap(NAMES[top])} is the page that matters most on your web.`,
     chose: [
       { k: 'the web', v: `${edited ? 'rewired by you' : 'as it started'}, ${nLinks} links` },
-      step === 0 ? { k: pA.label, v: '1 · never jumps' } : { k: pA.label, v: run(alpha), param: pA },
+      step === 0 ? { k: pA.label, v: '1 · jumps only from pages with no links' } : { k: pA.label, v: run(alpha), param: pA },
       step === 0 ? { k: 'jumps land on', v: 'none in this step' }
         : { k: 'jumps land on', v: '', opts: JUMPS.map((x) => ({ t: x.t, on: tele === x.v, pick: () => setTele(x.v) })) },
     ],
     trail: stuck ? [
-      { fig: 'never', unit: 'settles', say: <>Imagine surfers clicking links at random. Here they keep bouncing between the same pages, or get trapped in a dead end.</> },
-      { fig: 100 * settled.pi[top], digits: 1, suffix: '%', unit: `of the time on ${NAMES[top]}, on average`, share: 1, say: <>The towers show this long-run average. It depends on where the surfers start, so it cannot rank the pages.</> },
+      { fig: 'never', unit: 'settles', say: <>Imagine surfers clicking links at random. Here they keep bouncing round the same loop of pages.</> },
+      { fig: 100 * settled.pi[top], digits: 1, suffix: '%', unit: `of the time on ${NAMES[top]}, on average`, share: 1, say: <>The towers show this long-run average. It is a fair share of time, but no round ever reaches it; give the surfer a jump and the rounds settle.</> },
     ] : [
       { fig: 100 * settled.pi[top], digits: 1, suffix: '%', unit: `of surfers are on ${NAMES[top]}`, share: 1, answer: true,
         say: <>Imagine surfers clicking links at random. This is the share of them on {NAMES[top]} at any moment. That share is its rank.</> },
       { fig: 100 * settled.pi[second], digits: 1, suffix: '%', unit: `are on ${NAMES[second]}, in second place`, share: settled.pi[second] / settled.pi[top],
         say: <>{cap(NAMES[lastP])} is last, with <b>{pcs(settled.pi[lastP])}</b>.</> },
       !edited
-        ? { fig: inTop, unit: `pages link to ${NAMES[top]}`, say: <>That is out of {n - 1} other pages. Those pages are busy too, so their links count for more.</> }
+        ? { fig: inTop, unit: `pages link to ${NAMES[top]}`, say: <>That is out of {n - 1} other pages. Many links, from pages of every size, add up.</> }
         : top !== baseTop
           ? { fig: 100 * (settled.pi[top] - basePi[top]), digits: 1, suffix: ' pts', unit: `gained by ${NAMES[top]}`, say: <>Before your changes, {NAMES[baseTop]} was first. Your links sent more surfers to {NAMES[top]}.</> }
           : { fig: 100 * (settled.pi[mover] - basePi[mover]), digits: 1, suffix: ' pts', unit: `change for ${NAMES[mover]}`, say: <>Your changes moved {NAMES[mover]} the most. {cap(NAMES[top])} still leads.</> },
       { fig: settled.steps, unit: 'rounds of clicks', say: step === 0
         ? <>After that, a round moves the shares by less than 10<sup>−{SETTLE_EXP}</sup> in total.</>
-        : <>After that, a round moves the shares by less than 10<sup>−{SETTLE_EXP}</sup> in total, wherever the surfers start.</> },
+        : <>Starting from even shares, after that a round moves them by less than 10<sup>−{SETTLE_EXP}</sup> in total. Any start ends at the same shares.</> },
     ],
     why: stuck ? <>With no steady share, there is no ranking to read.</>
       : <>A page ranks high when busy pages link to it. No one has to judge the page itself.</>,
@@ -501,7 +501,7 @@ export default function Rank() {
 
   return (
     <Act id="rank" n={2} title="Find the page that matters"
-      lede="Many pages match what you search for, and a search engine shows first the one the rest of the web links to most."
+      lede="Many pages match what you search for, and a search engine shows first the one the rest of the web points to most, with a link from an important page counting for more."
       flow="Here’s the idea. Put the web in a matrix of probabilities, where each entry is the chance that someone on one page clicks through to another. Now let a surfer click around forever, jumping to a random page every so often. The share of time they spend on a page is its rank, and you get a high one when busy pages link to you."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free
       hint={sel < 0 ? 'tap the page that links, then the page it links to' : `now tap a page for ${NAMES[sel]} to link to`}

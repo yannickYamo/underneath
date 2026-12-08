@@ -123,7 +123,8 @@ export default function Track() {
 
   const p = S.truth, d = Math.hypot(p[0], p[1]);
   const nRows = S.last.length, nSeen = S.seen, spotted = nSeen >= MIN_ROWS;
-  const E = S.P ? ell(S.P) : null;
+  // the gate's ring: the filter's position covariance plus a detection's noise, as drawn in step 3
+  const G = S.P ? ell(S.P.map((row, i) => row.map((v, j) => (i === j && i < 2 ? v + S.sz * S.sz : v)))) : null;
   const pps = pointsPerSecond(S.f, rb, roi, RR);
   const B = S.back, newId = !!B && !B.kept && S.t - S.lastZ < 1.5 && S.id > 1;
 
@@ -180,7 +181,7 @@ export default function Track() {
       {roiRows.map((a, i) => <Wire key={`q${i}`} pts={a} tone="accent" width={0.5} opacity={0.6} />)}
       {/* the bus's blind zone: a quiet outline, clipped to the drawn range, never a grey mass */}
       {S.bus && poly(shadow.map(([x, y, z]) => { const r = Math.hypot(x, y), k = r > RANGE ? RANGE / r : 1; return [x * k, y * k, z] as P3; }), { fill: 'none', stroke: 'var(--line-strong)', strokeWidth: 0.8, strokeDasharray: '2 4' })}
-      {S.bus && step >= 1 && <Label at={[(BUS.x0 + BUS.x1) / 2 + 14, (BUS.y0 + BUS.y1) / 2 + 9.5, 0]} align="middle" size={fs * 0.85}>hidden from the lidar</Label>}
+      {S.bus && step >= 1 && <Label at={[(BUS.x0 + BUS.x1) / 2 + 14, (BUS.y0 + BUS.y1) / 2 + 9.5, 0]} align="middle" size={fs * 0.85}>ground hidden from the lidar</Label>}
       {/* what the filter believes */}
       {step >= 1 && S.est && S.P && (
         <>
@@ -249,7 +250,7 @@ export default function Track() {
   const steps: Step[] = [
     {
       title: 'Count the rows on a person',
-      body: <><p>The lidar sweeps the street in rows of laser points. On the sensor itself, a cluster of at least {MIN_ROWS} rows the height of a person is labelled a <b>person</b> and given an ID. Spread the rows evenly and a far walker slips between them. Match the spacing to distance and every walker holds about the same number of rows.</p><p className="step-where">Here Δθ is the row spacing, H<sub>w</sub> the walker’s height, d their distance, θ the angle down to them, L the angle they span, n the rows on them and k the rows wanted.</p></>,
+      body: <><p>The lidar sweeps the street in rows of laser points. On the sensor itself, a cluster of at least {MIN_ROWS} rows the height of a person is labelled a <b>person</b> and given an ID. Spread the rows evenly and a far walker slips between them. Match the spacing to distance and every walker holds about the same number of rows.</p><p className="step-where">Here Δθ is the row spacing, H<sub>w</sub> the walker’s height, d their distance, θ the angle down to them, L the angle they span, n the rows on them and k the spacing target (a person holds about 1.2k rows at this pole height).</p></>,
       sym: T`\begin{aligned}&\text{even: }\ n(d)=\frac{L(d)}{\Delta\theta}\approx\frac{H_w}{d\,\Delta\theta}\\&\text{matched: }\ \Delta\theta(\theta)=\frac{L(\theta)}{k}\\&\Rightarrow\ n\approx\text{constant}\end{aligned}`,
       live: even
         ? T`\begin{aligned}&f=${P('f', S.f)}\text{ Hz},\ \Delta\theta=${deg(rb)}^\circ\\& d=${fmt(d, 0)}\text{ m}\ \Rightarrow\ n=${nRows}${nRows >= MIN_ROWS ? T`\ \checkmark` : T`<${MIN_ROWS}`}\end{aligned}`
@@ -269,10 +270,10 @@ export default function Track() {
     },
     {
       title: 'Predict, then correct',
-      body: <><p>The <b>Kalman filter</b> guesses where the walker goes next, then corrects the guess with each detection. Between detections its uncertainty grows; each detection shrinks it. If the errors are Gaussian, the cobalt ring holds the walker with {PCT}% probability.</p><p className="step-where">Here x̂ is the estimate, F the motion model, P its covariance, Q the process noise, R the detection noise, H picks out the position, and K is the <b>Kalman gain</b>.</p></>,
+      body: <><p>The <b>Kalman filter</b> guesses where the walker goes next, then corrects the guess with each detection. Between detections its uncertainty grows; each detection shrinks it. If the errors are Gaussian and q and σ are set right, the cobalt ring holds the walker {PCT}% of the time.</p><p className="step-where">Here x̂ is the estimate, F the motion model, P its covariance, Q the process noise, R the detection noise, H picks out the position, and K is the <b>Kalman gain</b>.</p></>,
       sym: T`\begin{aligned}&\hat x^-=F\hat x,\quad P^-=FPF^{\top}+Q\\& K=P^-H^{\top}\big(HP^-H^{\top}+R\big)^{-1}\end{aligned}`,
       figure: Pm,
-      live: T`\begin{aligned}&q=${P('q', fmt(S.q, 2))},\ \sigma=${P('s', fmt(S.sz, 2))}\text{ m}\\&\Rightarrow K=${fmt(S.K, 2)},\ \text{tracking error }${Number.isFinite(S.rms()) ? T`${fmt(S.rms(), 2)}\text{ m}` : T`\text{—}`}\end{aligned}`,
+      live: T`\begin{aligned}&q=${P('q', fmt(S.q, 2))},\ \sigma=${P('s', fmt(S.sz, 2))}\text{ m}\\&\Rightarrow K_{pp}=${fmt(S.K, 2)},\ \text{tracking error }${Number.isFinite(S.rms()) ? T`${fmt(S.rms(), 2)}\text{ m}` : T`\text{—}`}\end{aligned}`,
       params: { q: pq, s: ps },
       controls: <>
         <Param label="process noise, q" value={S.q} min={0.05} max={3} step={0.05} onChange={pq.set} format={(v) => `${fmt(v, 2)} m²/s³`} />
@@ -287,13 +288,13 @@ export default function Track() {
         { say: 'The Kalman gain K is the one that leaves the least variance afterwards. In one dimension it is the predicted variance over itself plus the noise variance.', tex: T`\begin{aligned}&K=P^-H^{\top}S^{-1}\\&\text{in one dimension: }K=\frac{P^-}{P^-+R}\end{aligned}`, live: T`K=${fmt(S.K, 2)}\ \text{(position gain)}` },
         { say: 'Correct: move by the gain times the innovation, and shrink the covariance.', tex: T`\hat x=\hat x^-+Ky,\qquad P=(I-KH)P^-` },
         { say: 'Why this gain: among all estimates that add a linear correction to the prediction, it is the one with the least mean squared error. If the noises are Gaussian it is also the best of any kind: x̂ is the mean of the walker’s position given every detection so far.', tex: T`K=\arg\min_{K'}\ \operatorname{tr}\,E\big[(x-\hat x^-\!-K'y)(x-\hat x^-\!-K'y)^{\top}\big]` },
-        { say: 'Seen at every frame, prediction and correction balance and P settles to a fixed point of the Riccati equation. In one dimension with steady detections the settled variance is roughly the noise variance divided by the frames it effectively averages.', tex: T`P_\infty=F\big(P_\infty-P_\infty H^{\top}(HP_\infty H^{\top}+R)^{-1}HP_\infty\big)F^{\top}+Q`, live: S.P ? T`\sqrt{P_{pp}}=${fmt(Math.sqrt(S.P[0][0]), 3)}\text{ m}\ \text{vs}\ \sigma=${fmt(S.sz, 2)}\text{ m}` : undefined },
+        { say: 'Seen at every frame, prediction and correction balance: the predicted covariance P⁻ settles to a fixed point of the Riccati equation, and so does P after each correction. In one dimension with steady detections the settled variance is roughly the noise variance divided by the frames it effectively averages.', tex: T`P_\infty=F\big(P_\infty-P_\infty H^{\top}(HP_\infty H^{\top}+R)^{-1}HP_\infty\big)F^{\top}+Q`, live: S.P ? T`\sqrt{P_{pp}}=${fmt(Math.sqrt(S.P[0][0]), 3)}\text{ m}\ \text{vs}\ \sigma=${fmt(S.sz, 2)}\text{ m}` : undefined },
         { say: 'A filter can check itself. If its model is right, the squared Mahalanobis distance of each innovation averages to the number of measured coordinates, here 2. Much larger means q or σ is set too small and the ring is overconfident.', tex: T`E\big[y^{\top}S^{-1}y\big]=\dim z=2` },
       ],
     },
     {
       title: 'Keep the ID behind the bus',
-      body: <><p>Behind the bus no detection arrives, so the filter keeps three guesses: the walker carried on, stopped, or turned back. Each guess has a ring that widens while nothing is seen. Whoever steps out inside one of the rings is the same person and keeps the ID; outside all three, the sensor counts someone new.</p><p className="step-where">Here y is the innovation, the detection minus the prediction, S its covariance, and m the <b>Mahalanobis distance</b>; the ring is m ≤ {fmt(K95, 2)}.</p></>,
+      body: <><p>Behind the bus no detection arrives. The filter keeps predicting, and its ring widens. When someone steps out, the tracker tests three stories against that ring: the walker carried on, stopped, or turned back. Whoever lands inside one of the rings is taken to be the same person and keeps the ID; outside all three, the sensor counts someone new.</p><p className="step-where">Here y is the innovation, the detection minus the prediction, S its covariance, and m the <b>Mahalanobis distance</b>; the ring is m ≤ {fmt(K95, 2)}.</p></>,
       sym: T`\begin{aligned}&m=\min_{s\in\{1,0,-1\}}\sqrt{y_s^{\top}S^{-1}y_s}\\&m\le\sqrt{-2\ln ${fmt(1 - CONF, 2)}}=${fmt(K95, 2)}\ \Rightarrow\ \text{same ID}\end{aligned}`,
       figure: Pm,
       live: B
@@ -308,18 +309,18 @@ export default function Track() {
         { say: 'A ray from the sensor, at height h, to a point at height z on a walker at ground distance d is a straight line. At ground distance s from the pole its height is', tex: T`z_{\text{ray}}(s)=h-(h-z)\,\frac{s}{d}` },
         { say: `It gets through if it is still above the roof, h_bus = ${fmt(BUS.h, 1)} m, where it leaves the far side of the bus, a distance d_b from the pole. Solved for z, only the part of the walker above this height can be hit; a taller pole lowers it.`, tex: T`z>h-(h-h_{\text{bus}})\,\frac{d}{d_b}` },
         { say: 'With no detection the correction is skipped. P_pp, P_pv and P_vv are the position, cross and velocity variances along one axis; after t seconds unseen the position variance has grown to', tex: T`P_{pp}(t)=P_{pp}+2t\,P_{pv}+t^{2}P_{vv}+\frac{q\,t^{3}}{3}`, live: T`t=${fmt(S.lostFor, 1)}\text{ s}` },
-        { say: `A detection z counts as a return when nothing was seen for more than ${REACQ} s. The innovation y = z − Hx̂⁻ has covariance S = HP⁻Hᵀ + R; dividing by S measures the miss in standard deviations, stretched along the directions the filter is unsure of.`, tex: T`m^2=y^{\top}S^{-1}y` },
+        { say: `A detection z counts as a return when nothing was seen for more than ${REACQ} s. The innovation y = z − Hx̂⁻ has covariance S = HP⁻Hᵀ + R; dividing by S measures the miss as a Mahalanobis distance: a distance in units of uncertainty, stretched along the directions the filter is unsure of.`, tex: T`m^2=y^{\top}S^{-1}y` },
         { say: 'If it really is the same person and the errors are Gaussian, y is Gaussian with covariance S, so m² follows a chi-square law with 2 degrees of freedom, whose tail has a closed form.', tex: T`P\big(m^2>g\big)=e^{-g/2}` },
-        { say: `Set that tail to ${fmt(1 - CONF, 2)}: the gate g keeps the right person ${PCT}% of the time. In this step the ring in the scene is that gate: its half-axes a_i come from the eigenvalues λ_i of S, the filter’s position covariance plus the noise R of a detection with ${MIN_ROWS} rows.`, tex: T`g=-2\ln ${fmt(1 - CONF, 2)}=${fmt(K95 * K95, 2)},\qquad a_i=\sqrt{g\,\lambda_i}`, live: T`a_1=${E ? fmt(K95 * Math.sqrt(E.l1), 2) : '0'}\text{ m},\ a_2=${E ? fmt(K95 * Math.sqrt(E.l2), 2) : '0'}\text{ m}` },
-        { say: 'The trade-off: a larger gate keeps more true returns, but a stranger passing nearby could then take the ID. The chance that a stranger lands inside grows with the ring’s area, π a₁a₂, times how many people walk there per square metre.', tex: T`P(\text{stranger inside})\approx\rho\,\pi\,a_1a_2`, live: T`\pi a_1a_2=${E ? (Math.PI * K95 * K95 * Math.sqrt(E.l1 * E.l2)).toPrecision(2) : '0'}\text{ m}^2` },
-        { say: <>A person behind a bus can carry on, stop, or turn back, so one guess is not enough. The filter keeps three, each the last estimate (p, v) moved on by s·v for the t seconds unseen, and matches a return to the nearest. This is the idea behind <b>multiple-hypothesis</b> tracking: keep every story the evidence allows, and let the next detection choose.</>, tex: T`y_s=z-(p+s\,v\,t),\qquad s\in\{1,0,-1\}`, live: B && B.kept ? T`\text{last return: }${GUESSES[B.guess]?.name ?? ''}\text{ fitted best}` : undefined },
-        { say: 'Two ways to lose the ID. Come out somewhere none of the guesses allows, say much faster than people are expected to speed up: m is large. Or stay unseen too long and the rings outgrow the street; the track is dropped and the next detection starts a new ID.', tex: T`\operatorname{tr}P>${DROP}\text{ m}^2\ \Rightarrow\ \text{track dropped}`, live: S.P ? T`\operatorname{tr}P=${(S.P[0][0] + S.P[1][1]).toPrecision(2)}\text{ m}^2` : undefined },
+        { say: `Set that tail to ${fmt(1 - CONF, 2)}: the gate g keeps the right person ${PCT}% of the time. In this step the ring in the scene is that gate: its half-axes a_i come from the eigenvalues λ_i of S, the filter’s position covariance plus the noise R of a detection with ${MIN_ROWS} rows.`, tex: T`g=-2\ln ${fmt(1 - CONF, 2)}=${fmt(K95 * K95, 2)},\qquad a_i=\sqrt{g\,\lambda_i}`, live: T`a_1=${G ? fmt(K95 * Math.sqrt(G.l1), 2) : '0'}\text{ m},\ a_2=${G ? fmt(K95 * Math.sqrt(G.l2), 2) : '0'}\text{ m}` },
+        { say: 'The trade-off: a larger gate keeps more true returns, but a stranger passing nearby could then take the ID. The chance that a stranger lands inside grows with the ring’s area, π a₁a₂, times how many people walk there per square metre.', tex: T`P(\text{stranger inside})\approx\rho\,\pi\,a_1a_2`, live: T`\pi a_1a_2=${G ? (Math.PI * K95 * K95 * Math.sqrt(G.l1 * G.l2)).toPrecision(2) : '0'}\text{ m}^2` },
+        { say: <>A person behind a bus can carry on, stop, or turn back, so one guess is not enough. The filter itself keeps one prediction. When a detection comes back, the tracker forms three, each the last estimate (p, v) moved on by s·v for the t seconds unseen, and tests the return against the nearest. This is the idea behind <b>multiple-model</b> tracking: keep every motion the evidence allows, and let the next detection choose.</>, tex: T`y_s=z-(p+s\,v\,t),\qquad s\in\{1,0,-1\}`, live: B && B.kept ? T`\text{last return: }${GUESSES[B.guess]?.name ?? ''}\text{ fitted best}` : undefined },
+        { say: 'Two ways to lose the ID. Come out somewhere none of the guesses allows, say much faster than people are expected to speed up: m is large. Or stay unseen too long and the ring outgrows the street; the track is dropped and the next detection starts a new ID.', tex: T`P_{xx}+P_{yy}>${DROP}\text{ m}^2\ \Rightarrow\ \text{track dropped}`, live: S.P ? T`P_{xx}+P_{yy}=${(S.P[0][0] + S.P[1][1]).toPrecision(2)}\text{ m}^2` : undefined },
       ],
     },
     {
       title: 'Aim the rows',
-      body: <><p>The filter tells the laser where to look. Rows bunch up around the ring and spread out elsewhere, within the same budget of points per second. The walker is found the moment they step out, and keeps the ID.</p><p className="step-where">Here f is the frames per second, ΦΘ the field of view, ω the window around the ring, Δθ<sub>r</sub> = {RRD}° and Δθ<sub>b</sub> the row spacing inside and outside it, and N the points per second.</p></>,
-      sym: T`\begin{aligned}&f\Big(\frac{\Phi\Theta-\omega}{\Delta\theta_b^{2}}+\frac{\omega}{\Delta\theta_r^{2}}\Big)\le N\\& \omega=\text{solid angle of the window}\end{aligned}`,
+      body: <><p>The sensor’s onboard processor runs both the detection engine and the Kalman filter. It reads the filter’s predicted ring and sets the next scan pattern from it: rows bunch up over the ring and spread out elsewhere, with the same number of points per second. If the walker kept going, the detection engine finds them within a frame of enough of them clearing the bus. Then the ID test, using the filter’s prediction, decides whether they keep their ID.</p><p className="step-where">Here f is the frames per second, ΦΘ the field of view, ω the window around the ring, Δθ<sub>r</sub> = {RRD}° and Δθ<sub>b</sub> the row spacing inside and outside it, and N the points per second.</p></>,
+      sym: T`\begin{aligned}&f\Big(\frac{\Phi\Theta-\omega}{\Delta\theta_b^{2}}+\frac{\omega}{\Delta\theta_r^{2}}\Big)\le N\\& \omega=\text{window width}\times\text{depth, in angle}\end{aligned}`,
       live: T`\begin{aligned}&f=${P('f', S.f)}\text{ Hz}:\ \Delta\theta_b=${deg(rb)}^\circ,\ \Delta\theta_r=${RRD}^\circ\\& n=${nRows},\ ${fmt(pps / 1000, 0)}\text{k of }${fmt(BUDGET / 1000, 0)}\text{k points/s}\end{aligned}`,
       params: { f: pf },
       controls: <>
@@ -327,13 +328,13 @@ export default function Track() {
         {fChoice}
       </>,
       deep: [
-        { say: 'Spend the points unevenly: rows Δθ_r apart inside a window of solid angle ω, and Δθ_b apart everywhere else.', tex: T`f\Big(\frac{\Phi\Theta-\omega}{\Delta\theta_b^{2}}+\frac{\omega}{\Delta\theta_r^{2}}\Big)=N` },
+        { say: 'Spend the points unevenly: rows Δθ_r apart inside a window ω (its width times its depth, in angle), and Δθ_b apart everywhere else.', tex: T`f\Big(\frac{\Phi\Theta-\omega}{\Delta\theta_b^{2}}+\frac{\omega}{\Delta\theta_r^{2}}\Big)=N` },
         { say: `Fix the spacing inside the window at Δθ_r = ${RRD}° and solve for the spacing Δθ_b the rest of the field is left with.`, tex: T`\Delta\theta_b=\sqrt{\frac{\Phi\Theta-\omega}{N/f-\omega/\Delta\theta_r^{2}}}`, live: T`\Delta\theta_b=${deg(rb)}^\circ\quad(\text{even: }${deg(rEven)}^\circ)` },
         { say: 'The window is the ring as the pole sees it: its width across, times its depth, both in angle. a is the ring’s long half-axis.', tex: T`\omega\approx\frac{2a}{d}\Big(\arctan\frac{h}{d-a}-\arctan\frac{h-H_w}{d+a}\Big)`, live: roi ? T`\omega=${fmt((roi.az1 - roi.az0) / DEG, 1)}^\circ\times ${fmt((roi.el1 - roi.el0) / DEG, 1)}^\circ` : T`\omega=0\ \text{(not aimed)}` },
         { say: 'Inside it the walker collects L/Δθ_r rows. The loop closes: more rows, less noise, a smaller ring, a smaller window.', tex: T`n\approx\frac{L}{\Delta\theta_r}`, live: T`n=${nRows}` },
-        { say: `Found at once: a walker stepping out inside the window holds ${MIN_ROWS} rows from the first frame as long as they span that many fine rows, which pushes the reliable range out by the ratio of the two spacings.`, tex: T`d_{\text{rel}}=\frac{H_w}{${MIN_ROWS}\,\Delta\theta_r}\quad\text{vs}\quad\frac{H_w}{${MIN_ROWS}\,\Delta\theta_b}`, live: T`${fmt(WALKER_H / (MIN_ROWS * RR), 0)}\text{ m inside}\ \text{vs}\ ${fmt(WALKER_H / (MIN_ROWS * rb), 0)}\text{ m elsewhere}` },
+        { say: `Found at once: a walker stepping out inside the window holds ${MIN_ROWS} rows from the first frame as long as they span that many fine rows, On paper that pushes the reliable range out by the ratio of the two spacings; in practice the top edge of the field and the sensor’s own range end it much sooner.`, tex: T`d_{\text{rel}}=\frac{H_w}{${MIN_ROWS}\,\Delta\theta_r}\quad\text{vs}\quad\frac{H_w}{${MIN_ROWS}\,\Delta\theta_b}`, live: T`${fmt(Math.min(D_MAX, WALKER_H / (MIN_ROWS * RR)), 0)}\text{ m inside (capped at the sensor’s }${D_MAX}\text{ m)}\ \text{vs}\ ${fmt(WALKER_H / (MIN_ROWS * rb), 0)}\text{ m elsewhere}` },
         { say: 'The price: the budget is fixed, so the rest of the field gets coarser rows. A second person far from the ring is seen over a shorter range; a real sensor opens one window per track and shares the budget between them.', tex: T`\frac{\partial\,\Delta\theta_b}{\partial\,\omega}>0` },
-        { say: 'Why it stays stable: the window is the ring grown to the walker’s size, and the ring shrinks with every detection. Each detection makes the next one more likely, so a track that is aimed at rarely needs the ID test at all.', tex: T`n\uparrow\ \Rightarrow\ R\downarrow\ \Rightarrow\ P\downarrow\ \Rightarrow\ \omega\downarrow` },
+        { say: 'Why it stays stable: the window is the ring grown to the walker’s size, and the ring stays small while detections keep coming. Each detection makes the next one more likely, so a track that is aimed at rarely needs the ID test at all.', tex: T`n\uparrow\ \Rightarrow\ R\downarrow\ \Rightarrow\ P\downarrow\ \Rightarrow\ \omega\downarrow` },
       ],
     },
   ];
@@ -358,7 +359,7 @@ export default function Track() {
     head: !S.id ? 'No one has been seen yet.'
       : lostId ? `The sensor lost the walker's ID: it has counted them ${S.id} times.`
       : hiddenNow ? 'The walker is behind the bus. ID 1 is held open.'
-      : kept ? 'Same person, same ID: the sensor recognised the walker coming back.'
+      : kept ? 'Same person, same ID: the tracker accepted the walker coming back.'
       : 'The walker has ID 1 and has not been hidden yet.',
     chose: [
       { k: 'frames per second', v: `${S.f} Hz`, param: pf },
@@ -371,25 +372,25 @@ export default function Track() {
       { fig: S.id, unit: S.id === 1 ? 'ID for one walker' : 'IDs for one walker', answer: S.id === 1, say: S.id <= 1 ? <>One person, counted once, since you last changed the set-up.</> : <>One person, counted <b>{S.id}</b> times. A crossing counter would be wrong by {S.id - 1}.</> },
       B ? { fig: fmt(B.gap, 1), suffix: ' s', unit: 'unseen before the last return', say: <>For that long the filter only predicted, and the ring grew.</> }
         : { fig: fmt(S.lostFor, 1), suffix: ' s', unit: 'unseen right now', say: hiddenNow ? <>The filter predicts from the walker's last velocity, and the ring grows.</> : <>Drag the walker behind the bus to hide them.</> },
-      ...(B ? [{ fig: Number.isFinite(B.m) ? fmt(B.m, 2) : '∞', unit: `standard deviations from the nearest guess (ring at ${fmt(K95, 2)})`, share: Number.isFinite(B.m) ? Math.min(1, B.m / (2 * K95)) : 1,
-        say: B.kept ? <>They stepped out inside the ring of the “{GUESSES[B.guess]?.name}” guess: the maths says it is the same person.</> : Number.isFinite(B.m) ? <>They stepped out outside the ring, so the sensor took them for someone new.</> : <>The ring had outgrown the street, so the track was dropped before they came back.</> }] : []),
+      ...(B ? [{ fig: Number.isFinite(B.m) ? fmt(B.m, 2) : '∞', unit: `Mahalanobis distance from the nearest guess (ring at ${fmt(K95, 2)})`, share: Number.isFinite(B.m) ? Math.min(1, B.m / (2 * K95)) : 1,
+        say: B.kept ? <>They stepped out inside the ring of the “{GUESSES[B.guess]?.name}” guess: the test accepts them as the same person.</> : Number.isFinite(B.m) ? <>They stepped out outside the ring, so the sensor took them for someone new.</> : <>The ring had outgrown the street, so the track was dropped before they came back.</> }] : []),
       { fig: `${share}`, suffix: '%', unit: 'of the last few seconds, seen', share: share / 100, say: far ? <>At <b>{fmt(d, 0)} m</b> even rows {deg(rb)}° apart are too sparse: {nRows} land on the walker, and it takes {MIN_ROWS}.</> : <>{nRows} rows land on the walker at <b>{fmt(d, 0)} m</b>; it takes {MIN_ROWS} to label a person.</> },
     ],
     why: !S.id ? undefined
-      : dropped ? <>Spread evenly, the rows lose a far walker, and the sensor saw nothing for too long. Matched or aimed rows keep a person seen out to {fmt(dUni, 0)} m and beyond.</>
+      : dropped ? <>Nothing was seen for so long that the ring outgrew the street, so the track was dropped.{spacing === 0 ? <> Evenly spread rows also lose a walker past {fmt(dUni, 0)} m; matched or aimed rows keep them seen further.</> : null}</>
       : lostId ? <>They came out where none of the three guesses allowed, so the test cannot tell them from a stranger.</>
-      : kept ? <>While it saw nothing, the filter kept three guesses. They came out inside one of the rings, so the ID carried over.</>
+      : kept ? <>While it saw nothing, the filter kept predicting. They came out inside the ring of one of the tracker’s three stories, so the ID carried over.</>
       : <>The filter's ring is the test it will use: whoever steps out inside it keeps the ID.</>,
-    next: lostId ? (dropped ? 'Match the row spacing to distance, or aim the rows at the ring.' : 'Raise the process noise q so the rings allow for sudden changes of pace.')
+    next: lostId ? (dropped ? (spacing === 0 ? 'Match the row spacing to distance, or aim the rows at the ring.' : 'Keep the walker hidden for less time, or raise q only if they really change pace.') : 'Raise the process noise q so the rings allow for sudden changes of pace.')
       : kept ? 'Drag the walker behind the bus and turn them back: one of the guesses still finds them.' : 'Drag the walker behind the bus.',
   };
 
   return (
     <Act id="track" n={4} title="Know it's the same person after a bus"
-      lede="A sensor on a pole counts people crossing the street, and must not count someone twice just because a bus hid them."
-      flow="The lidar sweeps the street in rows of laser points, and a cluster tall enough to be a person gets an ID. A Kalman filter uses each detection to guess where that person goes next, with a ring for how sure it is. Behind the bus it can only guess, so it keeps three guesses going: they carried on, they stopped, or they turned back. Come out inside any of those rings and you keep your ID."
+      lede="A lidar on a pole counts the people crossing the street. When someone walks into the shadow behind a bus, it has to remember who they were and keep their ID, so nobody is counted twice."
+      flow="The lidar sweeps the street in rows of laser points, and a cluster tall enough to be a person gets an ID. A Kalman filter uses each detection to guess where that person goes next, with a ring for how sure it is. Behind the bus the filter can only predict, so the tracker allows three stories: they carried on, they stopped, or they turned back. Come out inside any of those rings and you keep your ID."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free
       hint="drag on the street to move the walker" readouts={readouts} outcome={outcome}
-      where="The same predict-and-correct loop guides aircraft and satellites, steadies phone cameras, follows hands in headsets, and lets a robot vacuum know where it is. Sensors that aim where the filter expects the target are how radars and lidars track many objects with one beam." />
+      where="The same predict-and-correct loop guides aircraft and satellites, steadies phone cameras, follows hands in headsets, and lets a robot vacuum know where it is. Radars and lidars whose processor steers the scan toward where the tracker predicts each target can follow many objects with one beam." />
   );
 }

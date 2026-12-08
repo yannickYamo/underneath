@@ -314,7 +314,7 @@ export default function Learn() {
         <Label at={[sx, sy, SZ]} size={fs} dy={-px(14)} align="middle">{bendOn ? `hidden units ${ab[0] + 1} and ${ab[1] + 1}` : 'the network’s answer'}</Label>
         {!narrow && <Label at={[tx + TS, ty + TS, -0.25]} size={fs} dy={px(14)} align="middle">loss L, on a slice through the weights</Label>}
       </svg>
-      {S.diverged && <span className="learn-flag mono">diverged: every step overshot</span>}
+      {S.diverged && <span className="learn-flag mono">diverged: the loss blew up</span>}
     </>
   );
 
@@ -379,7 +379,7 @@ export default function Learn() {
         <Choice label="plant" value={kind} onChange={(v) => setKind(v)} options={[{ v: 0, t: 'Solid' }, { v: 1, t: 'Ring' }]} />
       </>,
       deep: [
-        { say: 'A pin is a point x on the sheet with a label y: 1 for a ring, 0 for a solid. The network, with all its weights θ, turns the point into one number f, its score. Each hidden unit takes tanh of its own weighted sum of x (a row of W₁ plus an offset in b₁), and the score is their sum weighted by w₂, plus b₂. Positive leans ring, negative leans solid.',
+        { say: 'A pin is a point x on the sheet with a label y: 1 for a ring, 0 for a solid. The network, with all its parameters θ (weights W and offsets b), turns the point into one number f, its score. Each hidden unit takes tanh of its own weighted sum of x (a row of W₁ plus an offset in b₁), and the score is their sum weighted by w₂, plus b₂. Positive leans ring, negative leans solid.',
           tex: T`\begin{aligned}&x=(x_1,x_2),\quad y\in\{0,1\}\\&f_\theta(x)=w_2\cdot\tanh(W_1x+b_1)+b_2\end{aligned}`,
           live: q ? T`x=(${f(ex.x, 2)},\,${f(ex.y, 2)}),\ \ y=${ex.c},\ \ f=${f(q.f, 2)}` : undefined },
         { say: 'The sigmoid σ squashes any score into a number p between 0 and 1, read as the probability that the pin is a ring. A score of 0 gives one half: that is the seam.',
@@ -409,7 +409,7 @@ export default function Learn() {
           live: T`H=${Ph}:\ \ 2^{${H}}\cdot${H}!=${symT}` },
       ] },
     { title: 'Roll downhill',
-      body: <><p>The loss is a landscape over the weights: low means few mistakes. Each step rolls the ball a little downhill, and <b>momentum</b> carries part of the last step forward. The trail is the path so far.</p><p className="step-where">Here θ are the weights, ∇<sub>θ</sub>L the gradient, η the step size, v the velocity and β the momentum.</p></>,
+      body: <><p>The loss is a landscape over the weights: low means few mistakes. Each step moves the weights a little downhill (the ball shows where they sit on this slice), and <b>momentum</b> carries part of the last step forward. The trail is the path so far.</p><p className="step-where">Here θ are the parameters (weights and offsets), ∇<sub>θ</sub>L the gradient, η the step size, v the velocity and β the momentum.</p></>,
       sym: T`\begin{aligned}&v\leftarrow\beta\,v+\nabla_\theta L\\&\theta\leftarrow\theta-\eta\,v\end{aligned}`,
       figure: q ? <PassFigure q={q} x={ex.x} y={ex.y} c={ex.c} phase={phase} /> : undefined,
       live: T`\eta=${Pe},\ \ \beta=${Pb},\ \ \text{steps }${S.tr!.steps}`,
@@ -454,7 +454,7 @@ export default function Learn() {
           live: q && H ? T`\text{unit }${kU + 1}:\ \ a=${f(q.a[kU], 2)},\ \ 1-h^{2}=${f(1 - q.h[kU] ** 2)}` : undefined },
       ] },
     { title: 'Find the safe step',
-      body: <><p>The sharpest bend of the valley sets the largest safe step. Below it, the ball settles near the lowest point. Above it, each step overshoots: the trail zigzags and the loss climbs.</p><p className="step-where">Here λ<sub>max</sub> is the largest eigenvalue of the <b>Hessian</b> ∇²L, the sharpest curvature, and β the momentum.</p></>,
+      body: <><p>The sharpest bend of the valley sets the largest safe step. Below it, the ball settles near the lowest point. Above it, near the settled weights, the steepest direction overshoots further each step: the trail zigzags and the loss climbs.</p><p className="step-where">Here λ<sub>max</sub> is the largest eigenvalue of the <b>Hessian</b> ∇²L, the sharpest curvature, and β the momentum.</p></>,
       sym: T`\eta<\frac{2(1+\beta)}{\lambda_{\max}\!\big(\nabla^2_\theta L\big)}`,
       live: Number.isFinite(bound)
         ? T`\begin{aligned}&\lambda_{\max}=${f(lam, 2)},\ \ \beta=${Pb}\ \Rightarrow\ \eta<${f(bound, 2)}\\&\eta=${Pe}\ \Rightarrow\ \text{${over ? 'overshoots' : 'settles'}}\end{aligned}`
@@ -544,7 +544,7 @@ export default function Learn() {
   const blown = S.diverged || over, learned = !blown && N0 > 0 && e.acc === 1, flat = !blown && !learned && Hn === 0 && e.acc < 0.95;
   const outcome: Outcome = {
     tone: learned ? 'good' : blown ? 'bad' : 'mid',
-    head: !N0 ? 'There is nothing to learn yet.' : blown ? 'The steps were too big, and training diverged.' : learned ? 'The network learned your examples.' : flat ? 'One straight line cannot separate these examples.' : `The network is still learning: ${accPct}% right so far.`,
+    head: !N0 ? 'There is nothing to learn yet.' : blown ? (S.diverged ? 'The steps were too big, and training blew up.' : 'Your step is past the largest safe step, so it overshoots near the bottom.') : learned ? 'The network learned your examples.' : flat ? 'With no hidden units the seam is a straight line, and it has not split these examples.' : `The network is still learning: ${accPct}% right so far.`,
     chose: [
       { k: 'examples planted', v: `${N0}` },
       { k: 'hidden units', v: Hn ? `${Hn}` : 'none', param: ph },
@@ -553,21 +553,21 @@ export default function Learn() {
     ],
     trail: !N0 ? [] : blown ? [
       { fig: fmt(eta, 2), unit: 'your step size', say: <>It sets how far each step moves the weights.</> },
-      { fig: Number.isFinite(bound) ? fmt(bound, 2) : '—', unit: 'the largest safe step', say: <>Above this, each step overshoots and the loss grows.</> },
+      { fig: Number.isFinite(bound) ? fmt(bound, 2) : '—', unit: 'the largest safe step', say: <>Measured where training settles. Above it, the steepest direction overshoots further each step there.</> },
     ] : learned ? [
       { fig: N0, unit: 'examples planted', say: <>They come in two kinds. That is all the network gets.</> },
       { fig: stepsDone, unit: 'steps', say: <>It starts with random weights. Each step adjusts them a little to lower the loss.</> },
       { fig: accPct, suffix: '%', unit: 'accuracy', share: accPct / 100, answer: true, say: Hn ? <>Its <b>{Hn}</b> hidden units let the seam bend around your examples.</> : <>One straight seam was enough.</> },
-      ...(Number.isFinite(bound) ? [{ fig: (100 * eta) / bound, suffix: '%', unit: 'of the largest safe step', share: eta / bound, say: <>Bigger steps learn faster up to 100%. Past that, training diverges.</> }] : []),
+      ...(Number.isFinite(bound) ? [{ fig: (100 * eta) / bound, suffix: '%', unit: 'of the largest safe step', share: eta / bound, say: <>Learning is fastest somewhere below 100%, and slows again near it. Past it, the steepest direction grows instead of shrinking.</> }] : []),
     ] : flat ? [
-      { fig: accPct, suffix: '%', unit: 'accuracy, and stuck there', share: accPct / 100, say: <>One straight line cannot split your <b>{N0}</b> examples.</> },
+      { fig: accPct, suffix: '%', unit: 'accuracy so far', share: accPct / 100, say: <>A straight seam has not split your <b>{N0}</b> examples. Hidden units let it bend.</> },
       { fig: 0, unit: 'hidden units', say: <>With none, the network can only draw a straight line.</> },
     ] : [
       { fig: stepsDone, unit: 'steps so far', say: <>Each one adjusts the weights a little to lower the loss.</> },
       { fig: accPct, suffix: '%', unit: 'accuracy', share: accPct / 100, say: <>That is over your {N0} examples. {S.training ? 'It is still improving.' : 'Training is paused.'}</> },
     ],
     why: !N0 ? <>The network learns from examples. There are none yet.</>
-      : blown ? <>Your steps were too big. Every step made the loss larger, so training stopped.</>
+      : blown ? (S.diverged ? <>Past the safe step the steepest direction grew each step, and here the loss blew up, so training stopped.</> : <>Past the safe step, near the bottom, each step overshoots and the trail zigzags.</>)
       : learned ? <>No one wrote a rule. The network found it from the examples, one small step at a time.</>
       : flat ? <>Hidden units let the line bend.</>
       : <>It needs more steps{Hn ? ', or more hidden units' : ', and a line that can bend'}.</>,
@@ -577,9 +577,9 @@ export default function Learn() {
   return (
     <Act id="learn" n={5} title="Teach a computer to tell things apart"
       lede="Your inbox sorts spam from real mail, and nobody ever wrote the rule."
-      flow="Instead, a small neural network draws a boundary between two kinds of points. One number, the loss, tells it how wrong that boundary is, and the slope of the loss tells you which way to nudge each weight. So you nudge, a little at a time, over and over. Keep the steps small and the boundary bends until the two kinds are split apart."
+      flow="Instead, a small neural network draws a boundary between two kinds of points. One number, the loss, tells it how wrong that boundary is, and the slope of the loss tells you which way to nudge each weight. So you nudge, a little at a time, over and over. Keep the steps small, give it hidden units, and the boundary bends until the two kinds are split apart."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free readouts={readouts} outcome={outcome}
       hint={bendOn ? 'the sheet, bent by the hidden units' : 'tap the sheet to plant an example'}
-      where="Every image classifier, spam filter and language model runs this loop: predict, score, step downhill, with billions of weights instead of a few dozen and a step kept under the curvature." />
+      where="Image classifiers, many spam filters and language models run this loop: predict, score, step downhill, with billions of weights instead of a few dozen, and a step size the curvature limits." />
   );
 }
