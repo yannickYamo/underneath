@@ -577,7 +577,7 @@ export default function Learn() {
   return (
     <Act id="learn" n={5} title="Teach a computer to tell things apart"
       lede="Your inbox sorts spam from real mail, and nobody ever wrote the rule."
-      flow="A small neural network is a function with at most a few dozen weights that draws a boundary between two kinds of points. One number, the loss, measures how wrong it is, and its gradient says how each weight should move to lower it. Step against the gradient, small enough not to overshoot, and the boundary bends until it separates the two kinds."
+      flow="A small neural network draws a boundary between two kinds of points. One number, the loss, says how wrong it is, and its slope says which way to nudge each weight. Take small steps downhill, again and again, and the boundary bends until it separates the two kinds."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free readouts={readouts} outcome={outcome}
       hint={bendOn ? 'the sheet, bent by the hidden units' : 'tap the sheet to plant an example'}
       where="Every image classifier, spam filter and language model runs this loop: predict, score, step downhill, with billions of weights instead of a few dozen and a step kept under the curvature." />

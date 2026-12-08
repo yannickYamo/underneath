@@ -480,7 +480,7 @@ export default function Song() {
   return (
     <Act id="song" n={1} title={`Name a song from ${P.snipS} seconds of noise`}
       lede="A phone hears a few seconds of a song in a noisy room and names it almost instantly."
-      flow="The phone takes the Fourier transform of short slices of sound: a spectrogram of which frequencies are loud, and when. It keeps the strongest peaks and turns each pair into a fingerprint, two frequencies and the time between them. Noise matches a few by chance, but only the right song’s matches agree on one offset in time, and that agreement wins."
+      flow="The phone turns the sound into a spectrogram: which frequencies are loud, and when. It keeps only the strongest peaks and pairs them up into fingerprints. Noise matches a few by chance, but the right song’s matches all agree on the same moment in the song, and that agreement wins."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free
       hint={narrow ? 'drag to scrub' : 'drag across the sound to scrub it'} readouts={readouts} outcome={outcome}
       where="The same fingerprints check that an advert really aired, find duplicate uploads among billions of videos and spot songs inside soundtracks; the same spectrogram starts the pipelines that name birds from their song." />
