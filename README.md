@@ -4,8 +4,6 @@
 
 **[Launch the live Underneath experiments →](https://yannickyamo.github.io/underneath/)**
 
-[Jump straight to the lidar tracking experiment →](https://yannickyamo.github.io/underneath/#track)
-
 ![The museum: a paper hall of iron and glass with paintings, banners and visitors, and five books on lecterns](docs/museum.webp)
 
 ## A museum you walk through
