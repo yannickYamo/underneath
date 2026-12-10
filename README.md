@@ -2,7 +2,7 @@
 
 **The maths underneath the apps you use every day.** Five everyday apps, opened up so you can play with the idea inside each one.
 
-**[Launch the live Underneath experiments →](https://yannickyamo.github.io/underneath/)**
+**[Launch the live Underneath experiments →](https://yannickyamo.github.io/underneath/?v=4b7b4a5392da3080d9ebdc970c3f79217ac03b51)**
 
 ![The museum: a paper hall of iron and glass with paintings, banners and visitors, and five books on lecterns](docs/museum.webp)
 
