@@ -501,9 +501,9 @@ export default function Rank() {
   };
 
   return (
-    <Act id="rank" n={2} title="How links give a page weight"
-      lede="A link from a page people often reach can count for more than a link from a page they rarely visit."
-      flow="PageRank imagines someone clicking links at random and sometimes jumping to another page. The share of time they spend on each page becomes its score."
+    <Act id="rank" n={2} title="How PageRank scores web pages"
+      lede="Web pages link to one another. PageRank uses those links to score each page. A link from a high-scoring page can count for more."
+      flow="Imagine someone following links at random, with an occasional jump to another page. The more time they spend on a page, the higher its score."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free
       hint={sel < 0 ? 'tap the page that links, then the page it links to' : `now tap a page for ${NAMES[sel]} to link to`}
       readouts={readouts} outcome={outcome}

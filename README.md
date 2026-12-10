@@ -19,10 +19,10 @@ Prefer to scroll? **Read it as a page** in the top corner.
 | | Everyday app | The idea underneath |
 |---|---|---|
 | 01 | **How your phone recognises a song** | Spectrogram peaks hashed into fingerprints, then a vote |
-| 02 | **How links give a page weight** | A random surfer whose time on each page settles into a rank |
+| 02 | **How PageRank scores web pages** | A random surfer whose time on each page settles into a rank |
 | 03 | **How to shrink a photo** | The singular value decomposition: keep the heavy layers |
-| 04 | **How to count a pedestrian once** | A lidar's scan pattern, a Kalman filter, and a Mahalanobis test that keeps the ID |
-| 05 | **How a network learns to sort** | A small neural network trained by gradient descent |
+| 04 | **How lidar tracks pedestrians behind a bus** | A lidar's scan pattern, a Kalman filter, and a Mahalanobis test that keeps the ID |
+| 05 | **How a neural network learns to tell two groups apart** | A small neural network trained by gradient descent |
 
 ![The song: peaks kept on a landscape of sound](docs/song.webp)
 

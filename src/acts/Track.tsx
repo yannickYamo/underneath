@@ -387,9 +387,9 @@ export default function Track() {
   };
 
   return (
-    <Act id="track" n={4} title="How to count a pedestrian once"
-      lede="A bus blocks the lidar’s view. When a pedestrian steps back into sight, should the counter add one?"
-      flow="A Kalman filter predicts where the pedestrian might be and how uncertain that guess is. While the bus hides them, the tracker allows for three possibilities: they kept walking, stopped, or turned back. A detection inside one of those regions keeps the old ID."
+    <Act id="track" n={4} title="How lidar tracks pedestrians behind a bus"
+      lede="Lidar uses laser pulses to spot a pedestrian and give them a tracking ID. When a bus blocks the view, can the tracker recognise the pedestrian as the same person when they reappear?"
+      flow="A Kalman filter predicts where the pedestrian might be and how uncertain that guess is. While the bus hides them, the tracker allows for three possibilities: they kept walking, stopped, or turned back. If a detection falls inside one of those regions, it keeps the old ID and the count stays the same."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free
       hint="drag on the street to move the walker" readouts={readouts} outcome={outcome}
       where="The same predict-and-correct loop guides aircraft and satellites, steadies phone cameras, follows hands in headsets, and lets a robot vacuum know where it is. Radars and lidars whose processor steers the scan toward where the tracker predicts each target can follow many objects with one beam." />

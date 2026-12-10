@@ -576,9 +576,9 @@ export default function Learn() {
   };
 
   return (
-    <Act id="learn" n={5} title="How a network learns to sort"
-      lede="A spam filter learns from labelled examples. Here you’ll train a tiny network to sort two kinds of points."
-      flow="The network scores each point. The loss measures how far its predictions are from the labels. The gradient tells you which way to nudge the weights to lower the loss. Add hidden units to see how the boundary can bend."
+    <Act id="learn" n={5} title="How a neural network learns to tell two groups apart"
+      lede="A spam filter learns from emails labelled spam or legitimate. You’ll train a tiny neural network on a simpler task: sort points on a map into two groups."
+      flow="The network scores each point using its coordinates. The loss measures how well those scores agree with the labels. The gradient tells you which way to nudge the weights to lower the loss. Add hidden units to see the dividing line bend around the groups."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free readouts={readouts} outcome={outcome}
       hint={bendOn ? 'the sheet, bent by the hidden units' : 'tap the sheet to plant an example'}
       where="Image classifiers, many spam filters and language models run this loop: predict, score, step downhill, with billions of weights instead of a few dozen, and a step size the curvature limits." />
