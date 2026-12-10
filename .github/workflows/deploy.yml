@@ -13,6 +13,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      index_sha: ${{ steps.index.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,6 +25,9 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: Record built entry point
+        id: index
+        run: printf 'sha=%s\n' "$(sha256sum dist/index.html | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -35,3 +40,20 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Verify the public entry point
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+          EXPECTED_SHA: ${{ needs.build.outputs.index_sha }}
+        run: |
+          entry="$(mktemp)"
+          for attempt in {1..12}; do
+            if curl --fail --silent --show-error --location --max-time 10 \
+              -H 'Cache-Control: no-cache' "${SITE_URL}?v=${GITHUB_SHA}" -o "$entry" &&
+              printf '%s  %s\n' "$EXPECTED_SHA" "$entry" | sha256sum --check; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "The public entry point did not match this build."
+          exit 1
