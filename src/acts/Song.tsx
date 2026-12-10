@@ -479,9 +479,9 @@ export default function Song() {
   };
 
   return (
-    <Act id="song" n={1} title={`Name a song from ${P.snipS} seconds of noise`}
-      lede="A phone hears a few seconds of a song in a noisy room and names it almost instantly."
-      flow="So how does it do that? It turns the sound into a spectrogram, which shows how loud each frequency is at each moment, and keeps only the loudest peaks. Pairs of peaks become fingerprints. A few will match other songs, or other moments, by accident. But the right song’s matches all point to the same moment in the song, and that’s what gives it away."
+    <Act id="song" n={1} title="How your phone recognises a song"
+      lede="Five seconds of music in a noisy room can be enough to find the track."
+      flow="So how does it do that? It turns the sound into a spectrogram, which shows how loud each frequency is at each moment, and picks out peaks. Pairs of peaks become fingerprints. A few matches can happen by chance. The right song gets a cluster of votes that all agree on where your clip starts."
       steps={steps} step={step} setStep={setStep} scene={scene} sceneRef={sceneRef} free
       hint={narrow ? 'drag to scrub' : 'drag across the sound to scrub it'} readouts={readouts} outcome={outcome}
       where="The same fingerprints check that an advert really aired, find duplicate uploads among billions of videos and spot songs inside soundtracks; the same spectrogram starts the pipelines that name birds from their song." />

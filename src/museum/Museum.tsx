@@ -9,6 +9,12 @@ import '../styles/museum.css';
 
 const SHORT = ['The song', 'The rank', 'The photo', 'The track', 'The network'];
 
+function historyBook(state: unknown): number | null {
+  if (!state || typeof state !== 'object' || !('book' in state)) return null;
+  const i = state.book;
+  return typeof i === 'number' && Number.isInteger(i) && i >= 0 && i < MACHINES.length ? i : null;
+}
+
 /** The front door: a hall to walk through. Each of the five machines is a book on a lectern. */
 export default function Museum({ acts, brand, onPage }: { acts: ComponentType[]; brand: React.ReactNode; onPage: (e: React.MouseEvent) => void }) {
   const reduce = !!useReducedMotion();
@@ -16,6 +22,8 @@ export default function Museum({ acts, brand, onPage }: { acts: ComponentType[];
   const world = useRef<World | null>(null);
   const book = useRef<HTMLDivElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
+  const closing = useRef(false);
+  const reopen = useRef<number | null>(null);
   const back = useRef<HTMLElement | null>(null);
   const [near, setNear] = useState<number | null>(null);
   const [open, setOpen] = useState<number | null>(null);
@@ -36,13 +44,27 @@ export default function Museum({ acts, brand, onPage }: { acts: ComponentType[];
       if (dead || !canvas.current) return;
       try { w = new World(canvas.current, c, {
         near: setNear,
-        open: (i) => { try { history.pushState({ book: i }, ''); } catch { /* a frame that keeps no history: the book still opens and shuts */ } back.current = document.activeElement as HTMLElement | null; setLeaving(false); setShown(false); setOpen(i); },
+        open: (i) => {
+          if (historyBook(history.state) !== i) {
+            try { history.pushState({ book: i }, ''); } catch { /* the book can still open without history */ }
+          }
+          back.current = document.activeElement as HTMLElement | null;
+          setLeaving(false); setShown(false); setOpen(i);
+        },
         shown: () => setShown(true),
-        closed: () => { closing.current = false; setOpen(null); setLeaving(false); },
+        closed: () => {
+          closing.current = false;
+          const next = reopen.current;
+          reopen.current = null;
+          if (next !== null) w?.open(next);
+          else { setOpen(null); setLeaving(false); }
+        },
         moved: () => setMoved(true),
         hint: setHint,
       }, () => { const b = book.current?.getBoundingClientRect(); return b && b.width ? { cx: b.left + b.width / 2, cy: b.top + b.height / 2, w: b.width, h: b.height } : null; }, reduce, SHORT); } catch { location.hash = '#page'; return; } // no 3D after all: the page has the same five machines
       world.current = w;
+      const i = historyBook(history.state);
+      if (i !== null) w.open(i);
     };
     // the covers, plinths and scrolls are lettered in the page's own faces: ask for each, and wait a moment at most
     const maths = new FontFace('KaTeX_Main', `url(${italic})`, { style: 'italic', weight: '700' });
@@ -52,11 +74,31 @@ export default function Museum({ acts, brand, onPage }: { acts: ComponentType[];
     return () => { dead = true; w?.dispose(); world.current = null; };
   }, [reduce]);
 
-  const shut = useCallback(() => { if (!world.current?.isOpen) return; setLeaving(true); world.current.close(); }, []);
-  // an open book is one step in the history, so the phone's back button closes it
-  // (the book shuts at once; the step back in history follows, and where a frame swallows it nothing depends on it)
-  const close = useCallback(() => { if (closing.current || !world.current?.isOpen) return; closing.current = true; shut(); try { if (history.state?.book !== undefined) history.back(); } catch { /* no history here */ } }, [shut]);
-  useEffect(() => { const f = (e: PopStateEvent) => { if (e.state?.book === undefined) shut(); }; window.addEventListener('popstate', f); return () => window.removeEventListener('popstate', f); }, [shut]);
+  const shut = useCallback(() => {
+    if (closing.current || !world.current?.isOpen) return;
+    closing.current = true;
+    setLeaving(true);
+    world.current.close();
+  }, []);
+  const close = useCallback(() => {
+    if (closing.current || !world.current?.isOpen) return;
+    shut();
+    try { if (historyBook(history.state) !== null) history.back(); } catch { /* no history here */ }
+  }, [shut]);
+  useEffect(() => {
+    const restore = (e: PopStateEvent) => {
+      const w = world.current;
+      if (!w) return;
+      const i = historyBook(e.state);
+      reopen.current = null;
+      if (i === null) shut();
+      else if (closing.current) reopen.current = i;
+      else if (!w.isOpen) w.open(i);
+      else if (i !== open) { reopen.current = i; shut(); }
+    };
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, [open, shut]);
   useEffect(() => {
     if (open === null) return;
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
@@ -71,7 +113,7 @@ export default function Museum({ acts, brand, onPage }: { acts: ComponentType[];
 
   // the book is shut: hand the keyboard back to where it was
   // (inside a frame, losing the focused button would otherwise drop the keyboard out of the page: the hall takes it)
-  const wasOpen = useRef(false), was = useRef(0), rail = useRef<HTMLElement>(null), closing = useRef(false);
+  const wasOpen = useRef(false), was = useRef(0), rail = useRef<HTMLElement>(null);
   useEffect(() => {
     if (open !== null) { wasOpen.current = true; was.current = open; return; }
     if (!wasOpen.current) return;

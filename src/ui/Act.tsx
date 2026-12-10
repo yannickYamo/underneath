@@ -1,7 +1,6 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import katex from 'katex';
 import NumberFlow from '@number-flow/react';
-import DecryptedText from '../vendor/reactbits/DecryptedText';
 
 /** An equation wider than its column first shrinks a little (to 78%), then scrolls. */
 function useFit(ref: React.RefObject<HTMLElement | null>, key: unknown) {
@@ -137,11 +136,6 @@ export function Live({ children, params, bare }: { children: string; params?: Re
   );
 }
 
-/** The act's title decodes once when it scrolls into view (React Bits). Memoised: scenes re-render every frame. */
-const Title = memo(function Title({ text }: { text: string }) {
-  return <DecryptedText text={text} animateOn="view" sequential speed={32} revealDirection="start" characters="abcdefghijklmnopqrstuvwxyz" />;
-});
-
 /** One step of the flow: what happens (body), the step in general symbols (sym), the same step
     with the reader's numbers (live), and the parameters that act on it (controls). */
 export type Deep = { say: ReactNode; tex?: string; live?: string };
@@ -237,7 +231,7 @@ export function Act(p: {
       <div className="wrap">
         <header className="act-head">
           <div className="kick">{String(p.n).padStart(2, '0')} / 05</div>
-          <h2 id={`${p.id}-t`}><Title text={p.title} /></h2>
+          <h2 id={`${p.id}-t`}>{p.title}</h2>
           <div className="act-intro">
             <p className="act-lede">{p.lede}</p>
             <p>{p.flow}</p>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Hero } from './ui/Hero';
 import { MACHINES } from './ui/machines';
 import { Boundary } from './ui/Boundary';
@@ -7,14 +7,12 @@ import acts from './acts';
 const SHORT = ['The song', 'The rank', 'The photo', 'The track', 'The network'];
 
 /** The five machines as one scrolling page. */
-/* Each act runs its maths when it first draws, so they arrive one at a time: the act the address names
-   first (or the first act), then the rest in order, each in a quiet moment. A placeholder holds each act's
-   name and room until then, so a link still lands and the page does not jump. */
+/* Mount the acts through the incoming anchor before scrolling. Start later acts in idle time. */
 const firstAct = () => Math.max(0, MACHINES.findIndex((m) => location.hash === `#${m.id}`));
 function useArrivals(n: number) {
-  const [shown, setShown] = useState(() => new Set([firstAct()]));
+  const [shown, setShown] = useState(() => new Set(Array.from({ length: firstAct() + 1 }, (_, i) => i)));
   useEffect(() => {
-    const order = [firstAct(), ...Array.from({ length: n }, (_, i) => i)];
+    const order = Array.from({ length: n }, (_, i) => i);
     let k = 0, h = 0;
     const idle = (f: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: 300 }) : window.setTimeout(f, 60));
     const next = () => {
@@ -33,14 +31,8 @@ function useArrivals(n: number) {
 
 export default function Page({ brand, canDraw }: { brand: ReactNode; canDraw: boolean }) {
   const shown = useArrivals(acts.length);
-  // an address that names a machine opens the page at that machine
-  useEffect(() => {
-    if (location.hash.length < 2) return;
-    const go = () => document.getElementById(location.hash.slice(1))?.scrollIntoView();
-    go(); // and again once the faces are in and the figures have their heights
-    const t = [setTimeout(go, 250), setTimeout(go, 900)];
-    document.fonts?.ready.then(go, () => {});
-    return () => t.forEach(clearTimeout);
+  useLayoutEffect(() => {
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
   }, []);
   return (
     <>

@@ -449,9 +449,9 @@ export default function Photo() {
   };
 
   return (
-    <Act id="photo" n={3} title="Shrink a photo to a tenth"
-      lede="A photo can shrink to a tenth of its size and still look like the same photo. Here is one way to do it, and a proof that it is the best of its kind."
-      flow="A photo is just a matrix of brightness values, and each row looks a lot like the next. The singular value decomposition splits that matrix into layers. Each layer is a column times a row, with a weight for how much of the picture it carries. Keep the few heaviest and bin the rest. And you can’t do better: no other set of that many layers gets closer."
+    <Act id="photo" n={3} title="How to shrink a photo"
+      lede="Keep a few layers of a greyscale photo and you can still recognise the image."
+      flow="Treat the brightness values as a matrix. Singular value decomposition splits it into layers, each with a weight. Keep the heaviest layers. For that many layers, they give the smallest squared error across the pixels."
       steps={steps} step={step} setStep={setStep} scene={scene} hint={hint} sceneRef={sceneRef} readouts={readouts} outcome={outcome}
       where="Recommenders guess taste from the few heavy layers of a who-liked-what table, search finds topics in words by documents, LoRA tunes a language model through a low-rank update, and cutting the light layers strips noise." />
   );
