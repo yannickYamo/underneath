@@ -21,7 +21,7 @@ Prefer to scroll? **Read it as a page** in the top corner.
 | 01 | **How your phone recognises a song** | Spectrogram peaks hashed into fingerprints, then a vote |
 | 02 | **How PageRank scores web pages** | A random surfer whose time on each page settles into a rank |
 | 03 | **How to shrink a photo** | The singular value decomposition: keep the heavy layers |
-| 04 | **How lidar tracks pedestrians behind a bus** | A lidar's scan pattern, a Kalman filter, and a Mahalanobis test that keeps the ID |
+| 04 | **How lidar tracks pedestrians through occlusion** | A lidar's scan pattern, a Kalman filter, and a Mahalanobis test that keeps the ID |
 | 05 | **How a neural network learns to tell two groups apart** | A small neural network trained by gradient descent |
 
 ![The song: peaks kept on a landscape of sound](docs/song.webp)
